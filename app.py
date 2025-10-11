@@ -223,6 +223,145 @@ def dashboard():
     )
 
 
+def detect_conversation_format(text):
+    """会話データの形式を自動検出"""
+    lines = text.splitlines()[:30]  # 最初の30行をチェック
+
+    formats = {
+        "line_format": 0,  # LINE形式: 時時:分分\t話者\t会話本文
+        "tab_separated": 0,  # タブ区切り: 話者名\tメッセージ
+        "colon_separated": 0,  # コロン区切り: 話者名: メッセージ
+        "bracket_separated": 0,  # 括弧区切り: [話者名] メッセージ
+        "timestamp_format": 0,  # タイムスタンプ付き: 2024/01/01 12:00 話者名 メッセージ
+    }
+
+    for i, line in enumerate(lines):
+        line_stripped = line.strip()
+        if not line_stripped:
+            continue
+
+        # LINE形式の検出: 時時:分分\t話者\t会話本文
+        if "\t" in line:
+            parts = line.split("\t")
+            if len(parts) >= 3:
+                # 時間:分の形式かチェック
+                time_pattern = r"^\d{1,2}:\d{2}$"
+                if re.match(time_pattern, parts[0].strip()):
+                    formats["line_format"] += 1
+                    continue
+            elif len(parts) >= 2:
+                formats["tab_separated"] += 1
+
+        # 日付行の検出（LINE形式の特徴）
+        date_patterns = [
+            r"^\d{4}/\d{1,2}/\d{1,2}\([月火水木金土日]\)$",  # 2014/10/13(月)
+            r"^\d{4}年\d{1,2}月\d{1,2}日\([月火水木金土日]\)$",  # 2014年10月13日(月)
+        ]
+        for pattern in date_patterns:
+            if re.match(pattern, line_stripped):
+                formats["line_format"] += 1
+                break
+
+        # コロン区切り
+        if ":" in line and not line.startswith("http"):
+            parts = line.split(":", 1)
+            if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+                formats["colon_separated"] += 1
+
+        # 括弧区切り
+        if line_stripped.startswith("[") and "]" in line_stripped:
+            formats["bracket_separated"] += 1
+
+        # タイムスタンプ付き
+        if re.match(r"\d{4}[/-]\d{1,2}[/-]\d{1,2}", line_stripped):
+            formats["timestamp_format"] += 1
+
+    # 最も多く検出された形式を返す
+    detected_format = max(formats, key=formats.get)
+    return detected_format, formats[detected_format]
+
+
+def validate_conversation_data(text, filename):
+    """会話データの形式を検証"""
+    try:
+        lines = text.splitlines()
+        if not lines:
+            return False, "ファイルが空です"
+
+        # 形式を自動検出
+        detected_format, count = detect_conversation_format(text)
+        print(
+            f"Debug: {filename} - 検出された形式: {detected_format} (カウント: {count})"
+        )
+
+        # 各形式に応じて検証
+        valid_speakers = set()
+
+        for i, line in enumerate(lines[:20]):  # 最初の20行をチェック
+            line = line.strip()
+            if not line:
+                continue
+
+            speaker = None
+
+            if detected_format == "line_format":
+                # LINE形式: 時時:分分\t話者\t会話本文
+                if "\t" in line and len(line.split("\t")) >= 3:
+                    parts = line.split("\t")
+                    # 最初の部分が時間:分の形式かチェック
+                    if re.match(r"\d{1,2}:\d{2}", parts[0]):
+                        speaker = parts[1].strip()
+
+            elif detected_format == "tab_separated" and "\t" in line:
+                parts = line.split("\t", 1)
+                if len(parts) >= 2 and parts[0].strip():
+                    speaker = parts[0].strip()
+
+            elif detected_format == "colon_separated" and ":" in line:
+                parts = line.split(":", 1)
+                if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+                    speaker = parts[0].strip()
+
+            elif (
+                detected_format == "bracket_separated"
+                and line.startswith("[")
+                and "]" in line
+            ):
+                end_bracket = line.find("]")
+                if end_bracket > 1:
+                    speaker = line[1:end_bracket].strip()
+
+            elif detected_format == "timestamp_format":
+                # タイムスタンプを除去して話者名を抽出
+                timestamp_pattern = r"\d{4}[/-]\d{1,2}[/-]\d{1,2}.*?\d{1,2}:\d{2}"
+                line_without_timestamp = re.sub(timestamp_pattern, "", line).strip()
+                if line_without_timestamp:
+                    # 最初の単語を話者名として扱う
+                    speaker = (
+                        line_without_timestamp.split()[0]
+                        if line_without_timestamp.split()
+                        else None
+                    )
+
+            if speaker and len(speaker) < 50:  # 話者名が長すぎる場合は除外
+                valid_speakers.add(speaker)
+
+        if len(valid_speakers) < 2:
+            return (
+                False,
+                f"話者が1人しか見つかりません（見つかった話者: "
+                f"{list(valid_speakers)}）",
+            )
+
+        return (
+            True,
+            f"検証OK: {detected_format}形式で" f"{len(valid_speakers)}人の話者を検出",
+        )
+
+    except Exception as e:
+        return False, f"ファイル検証エラー: {e}"
+
+
 @app.route("/chat", methods=["GET", "POST"])
 def chat():
     if request.method == "POST":
@@ -234,16 +373,154 @@ def chat():
             and file1.filename.endswith(".txt")
             and file2.filename.endswith(".txt")
         ):
-            txt1 = file1.read().decode(errors="ignore")
-            txt2 = file2.read().decode(errors="ignore")
-            session["txt1"] = txt1
-            session["txt2"] = txt2
-            session["file1_name"] = file1.filename
-            session["file2_name"] = file2.filename
-            return redirect(url_for("analyze"))
+            try:
+                txt1 = file1.read().decode(errors="ignore")
+                txt2 = file2.read().decode(errors="ignore")
+
+                # 会話データの形式を検証
+                valid1, msg1 = validate_conversation_data(txt1, file1.filename)
+                valid2, msg2 = validate_conversation_data(txt2, file2.filename)
+
+                if not valid1:
+                    flash(
+                        f"ファイル1（{file1.filename}）の形式が正しくありません: {msg1}",
+                        "error",
+                    )
+                    return render_template("dashboard/chat_upload.html")
+
+                if not valid2:
+                    flash(
+                        f"ファイル2（{file2.filename}）の形式が正しくありません: {msg2}",
+                        "error",
+                    )
+                    return render_template("dashboard/chat_upload.html")
+
+                # 検証成功時のみセッションに保存
+                session["txt1"] = txt1
+                session["txt2"] = txt2
+                session["file1_name"] = file1.filename
+                session["file2_name"] = file2.filename
+
+                flash(f"ファイル検証成功: {msg1}, {msg2}", "success")
+                return redirect(url_for("analyze"))
+
+            except Exception as e:
+                flash(f"ファイル読み込みエラー: {e}", "error")
         else:
-            flash("両方のファイルを.txtで指定してください")
+            flash("両方のファイルを.txtで指定してください", "error")
     return render_template("dashboard/chat_upload.html")
+
+
+def extract_balanced_json(text):
+    """括弧のバランスを考慮してJSONを抽出"""
+    try:
+        start_idx = text.find("{")
+        if start_idx == -1:
+            return None
+
+        brace_count = 0
+        end_idx = start_idx
+
+        for i, char in enumerate(text[start_idx:], start_idx):
+            if char == "{":
+                brace_count += 1
+            elif char == "}":
+                brace_count -= 1
+                if brace_count == 0:
+                    end_idx = i
+                    break
+
+        if brace_count == 0:
+            return text[start_idx : end_idx + 1]
+        return None
+    except Exception:
+        return None
+
+
+def clean_json_string(json_str):
+    """JSON文字列をクリーンアップ"""
+    if not json_str:
+        return json_str
+
+    # 不要な文字を除去
+    json_str = json_str.strip()
+
+    # 改行文字を適切に処理
+    json_str = json_str.replace("\n", "\\n").replace("\r", "\\r")
+
+    # タブ文字を適切に処理
+    json_str = json_str.replace("\t", "\\t")
+
+    # バックスラッシュのエスケープを修正
+    json_str = json_str.replace("\\\\", "\\")
+
+    return json_str
+
+
+def extract_fallback_analysis(text, speaker):
+    """JSON解析に失敗した場合のフォールバック分析"""
+    try:
+        import re
+
+        print(f"Debug: フォールバック分析開始 - 話者: {speaker}")
+        print(f"Debug: フォールバック対象テキスト: {repr(text[:200])}...")
+
+        # 複数のパターンで各項目を抽出
+        patterns = {
+            "character": [
+                r"性格[：:]\s*([^\n\r]+)",
+                r"性格.*?([^\n\r]+)",
+                r"personality[：:]\s*([^\n\r]+)",
+            ],
+            "tone": [
+                r"口調[：:]\s*([^\n\r]+)",
+                r"tone[：:]\s*([^\n\r]+)",
+                r"話し方[：:]\s*([^\n\r]+)",
+            ],
+            "mannerism": [
+                r"口癖[：:]\s*([^\n\r]+)",
+                r"mannerism[：:]\s*([^\n\r]+)",
+                r"よく使う[：:]\s*([^\n\r]+)",
+            ],
+            "relation": [
+                r"関係性[：:]\s*([^\n\r]+)",
+                r"relation[：:]\s*([^\n\r]+)",
+                r"関係[：:]\s*([^\n\r]+)",
+            ],
+            "summary": [
+                r"要約[：:]\s*([^\n\r]+)",
+                r"summary[：:]\s*([^\n\r]+)",
+                r"まとめ[：:]\s*([^\n\r]+)",
+            ],
+        }
+
+        result = {}
+        for key, pattern_list in patterns.items():
+            found = False
+            for pattern in pattern_list:
+                match = re.search(pattern, text, re.IGNORECASE)
+                if match:
+                    result[key] = match.group(1).strip()
+                    found = True
+                    print(f"Debug: {key}を抽出: {result[key]}")
+                    break
+
+            if not found:
+                result[key] = ""
+                print(f"Debug: {key}の抽出に失敗")
+
+        # 何かしらの情報が抽出できた場合のみ返す
+        if any(result.values()):
+            result["error"] = ""
+            print(f"Debug: フォールバック分析成功: {result}")
+            return result
+        else:
+            print("Debug: フォールバック分析でも情報を抽出できませんでした")
+            return None
+
+    except Exception as e:
+        print(f"Debug: フォールバック分析エラー: {e}")
+        return None
 
 
 def analyze_with_openai(msglist, speaker, other):
@@ -282,39 +559,122 @@ def analyze_with_openai(msglist, speaker, other):
 4. 関係性：相手「{other}」さんとの関係性（友達・家族・恋人・同僚など）
 5. 要約：最近の会話で話題になっている内容（2〜3文で簡潔に）
 
-【出力形式】
-以下のJSON形式で出力してください：
+【重要：出力形式】
+以下のJSON形式で出力してください。説明文は一切含めず、JSONのみを出力してください：
+
 {{"character": "性格の分析結果", "tone": "口調の特徴", "mannerism": "口癖やよく使う表現", "relation": "関係性の分析", "summary": "会話内容の要約"}}
 
-【注意】
+【注意事項】
 - 分析は会話データに基づいて客観的に行ってください
 - 推測ではなく、実際の発言内容から読み取れる情報のみを記載してください
 - 日本語で自然な文章で表現してください
+- JSON以外の説明文は一切含めないでください
+- 改行文字や特殊文字は適切にエスケープしてください
+- 必ず有効なJSON形式で出力してください
 """
-        res = local_client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.6,
-        )
+        # モデルの選択（o3はtemperatureをサポートしていないため）
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
+        # モデルに応じてパラメータを設定
+        api_params = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+
+        # o3以外のモデルの場合はtemperatureを設定
+        if not model.startswith("o"):
+            api_params["temperature"] = 0.6
+
+        print(f"Debug: 使用モデル: {model}, パラメータ: {api_params.keys()}")
+
+        res = local_client.chat.completions.create(**api_params)
         import json
 
+        # OpenAIレスポンスから内容を取得
         fin = res.choices[0].message.content
+        print(f"Debug: OpenAI生レスポンス: {repr(fin)}")
+
         out = None
+        json_str = None
+
         try:
-            if "{" in fin and "}" in fin:
-                fin = fin[fin.find("{") : fin.rfind("}") + 1]
-                out = json.loads(fin)
-        except Exception as je:
+            # 複数のJSON抽出方法を試行
+            extraction_methods = [
+                # 方法1: 最初と最後の括弧で抽出
+                lambda text: (
+                    text[text.find("{") : text.rfind("}") + 1]
+                    if "{" in text and "}" in text
+                    else None
+                ),
+                # 方法2: 行ごとにJSONを探す
+                lambda text: next(
+                    (
+                        line.strip()
+                        for line in text.split("\n")
+                        if line.strip().startswith("{") and line.strip().endswith("}")
+                    ),
+                    None,
+                ),
+                # 方法3: 正規表現で抽出（改良版）
+                lambda text: (
+                    re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}", text).group()
+                    if re.search(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}", text)
+                    else None
+                ),
+                # 方法4: マルチライン対応の正規表現
+                lambda text: (
+                    re.search(r"\{.*?\}", text, re.DOTALL).group()
+                    if re.search(r"\{.*?\}", text, re.DOTALL)
+                    else None
+                ),
+                # 方法5: 括弧のバランスを考慮した抽出
+                lambda text: extract_balanced_json(text),
+            ]
+
+            for i, method in enumerate(extraction_methods):
+                try:
+                    json_str = method(fin)
+                    if json_str:
+                        print(f"Debug: 方法{i+1}でJSON抽出成功: {repr(json_str)}")
+                        # JSON文字列をクリーンアップ
+                        json_str = clean_json_string(json_str)
+                        print(f"Debug: クリーンアップ後: {repr(json_str)}")
+
+                        out = json.loads(json_str)
+                        print(f"Debug: JSON解析成功: {out}")
+                        break
+                except json.JSONDecodeError as e:
+                    print(f"Debug: 方法{i+1}でJSON解析エラー: {e}")
+                    print(
+                        f"Debug: 問題のある文字列: {repr(json_str if 'json_str' in locals() else 'None')}"
+                    )
+                    continue
+                except Exception as e:
+                    print(f"Debug: 方法{i+1}でエラー: {e}")
+                    continue
+
+            if not out:
+                print("Debug: すべてのJSON抽出方法が失敗しました")
+                print(f"Debug: 元のテキスト全体: {repr(fin)}")
+
+        except Exception as e:
+            print(f"Debug: JSON処理全体でエラー: {e}")
             out = None
+
         if not out:
-            out = {
-                "character": "AI応答の解析に失敗しました",
-                "tone": "",
-                "mannerism": "",
-                "relation": "",
-                "summary": "分析結果の取得に失敗しました",
-                "error": "JSON解析エラー",
-            }
+            # フォールバック: テキストから情報を抽出
+            fallback_result = extract_fallback_analysis(fin, speaker)
+            if fallback_result:
+                out = fallback_result
+            else:
+                out = {
+                    "character": "AI応答の解析に失敗しました",
+                    "tone": "",
+                    "mannerism": "",
+                    "relation": "",
+                    "summary": "分析結果の取得に失敗しました",
+                    "error": "JSON解析エラー",
+                }
         return out
     except Exception as e:
         # 例外メッセージをそのまま画面に出せるようにする
@@ -387,9 +747,80 @@ def analyze():
         a_name = guess_name_from_filename(file1_filename)
         b_name = guess_name_from_filename(file2_filename)
 
-        re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
-        names1 = re_name.findall("\n".join(txt1.splitlines()[:50]))
-        names2 = re_name.findall("\n".join(txt2.splitlines()[:50]))
+        print(f"Debug: ファイル名から推定 - a_name: '{a_name}', b_name: '{b_name}'")
+
+        # 形式に応じて話者名抽出の正規表現を選択
+        detected_format1, _ = detect_conversation_format(txt1)
+        detected_format2, _ = detect_conversation_format(txt2)
+
+        print(f"Debug: ファイル1の形式: {detected_format1}")
+        print(f"Debug: ファイル2の形式: {detected_format2}")
+
+        if detected_format1 == "line_format":
+            # LINE形式: 時時:分分\t話者\t会話本文
+            # 話者名に数字や記号も含む可能性があるため、より柔軟なパターン
+            re_name1 = re.compile(r"^\d{1,2}:\d{2}\t([^\t]+)\t", re.MULTILINE)
+        else:
+            # 従来の形式: 話者名\tメッセージ
+            re_name1 = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+
+        if detected_format2 == "line_format":
+            # LINE形式: 時時:分分\t話者\t会話本文
+            # 話者名に数字や記号も含む可能性があるため、より柔軟なパターン
+            re_name2 = re.compile(r"^\d{1,2}:\d{2}\t([^\t]+)\t", re.MULTILINE)
+        else:
+            # 従来の形式: 話者名\tメッセージ
+            re_name2 = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+
+        # テキスト全体から話者名を抽出（最初の50行）
+        if detected_format1 == "line_format":
+            names1 = re_name1.findall(txt1)
+        else:
+            names1 = re_name1.findall("\n".join(txt1.splitlines()[:50]))
+
+        if detected_format2 == "line_format":
+            names2 = re_name2.findall(txt2)
+        else:
+            names2 = re_name2.findall("\n".join(txt2.splitlines()[:50]))
+
+        print(f"Debug: ファイル1の話者候補: {names1[:10]}")  # 最初の10個のみ表示
+        print(f"Debug: ファイル2の話者候補: {names2[:10]}")  # 最初の10個のみ表示
+
+        # ファイル内容のサンプルを表示（デバッグ用）
+        print("Debug: ファイル1の最初の10行:")
+        for i, line in enumerate(txt1.splitlines()[:10]):
+            print(f"  {i+1}: {repr(line)}")
+        print("Debug: ファイル2の最初の10行:")
+        for i, line in enumerate(txt2.splitlines()[:10]):
+            print(f"  {i+1}: {repr(line)}")
+
+        # 正規表現のテスト
+        print("Debug: 正規表現テスト:")
+        if detected_format1 == "line_format":
+            test_regex1 = re.compile(r"\d{1,2}:\d{2}\t([^\t]+)\t")
+            print("Debug: ファイル1のLINE形式正規表現テスト:")
+            for i, line in enumerate(txt1.splitlines()[:5]):
+                matches = test_regex1.findall(line)
+                print(f"  {i+1}: {repr(line)} -> マッチ: {matches}")
+        else:
+            test_regex1 = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+            print("Debug: ファイル1の従来形式正規表現テスト:")
+            for i, line in enumerate(txt1.splitlines()[:5]):
+                matches = test_regex1.findall(line)
+                print(f"  {i+1}: {repr(line)} -> マッチ: {matches}")
+
+        if detected_format2 == "line_format":
+            test_regex2 = re.compile(r"\d{1,2}:\d{2}\t([^\t]+)\t")
+            print("Debug: ファイル2のLINE形式正規表現テスト:")
+            for i, line in enumerate(txt2.splitlines()[:5]):
+                matches = test_regex2.findall(line)
+                print(f"  {i+1}: {repr(line)} -> マッチ: {matches}")
+        else:
+            test_regex2 = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+            print("Debug: ファイル2の従来形式正規表現テスト:")
+            for i, line in enumerate(txt2.splitlines()[:5]):
+                matches = test_regex2.findall(line)
+                print(f"  {i+1}: {repr(line)} -> マッチ: {matches}")
 
         set1 = set(names1)
         set2 = set(names2)
@@ -399,6 +830,10 @@ def analyze():
             if not u.isdigit() and not (len(u) > 1 and u.isnumeric())
         ]
         user_name = user_candidates[0] if user_candidates else ""
+
+        print(f"Debug: 共通話者候補: {user_candidates}")
+        print(f"Debug: 推定ユーザー名: '{user_name}'")
+
         if a_name == user_name:
             a_name = (
                 (set(names1) - set([user_name])).pop()
@@ -412,23 +847,166 @@ def analyze():
                 else b_name
             )
 
+        print(f"Debug: 最終推定 - a_name: '{a_name}', b_name: '{b_name}'")
+
         def speaker_msgs(txt, speaker):
             msgs = []
             if not speaker:
+                print(f"Debug: speaker_msgs - 話者名が空です: '{speaker}'")
                 return msgs
+
             lines = txt.splitlines()
-            for line in lines[::-1]:
+            total_lines = len(lines)
+            processed_lines = 0
+            filtered_by_date = 0
+            matched_speaker = 0
+            no_tab_lines = 0
+            skipped_messages = 0
+
+            print(f"Debug: speaker_msgs - 話者: '{speaker}', 総行数: {total_lines}")
+
+            # 1年前の日付を計算
+            from datetime import timedelta
+
+            one_year_ago = datetime.now() - timedelta(days=365)
+
+            # 形式を検出
+            detected_format, _ = detect_conversation_format(txt)
+            print(f"Debug: speaker_msgs - 検出された形式: {detected_format}")
+
+            # 最初の10行を詳細にログ出力
+            print("Debug: speaker_msgs - 最初の10行:")
+            for i, line in enumerate(lines[:10]):
+                print(f"  {i+1}: {repr(line)}")
+
+            i = len(lines) - 1
+            while i >= 0 and len(msgs) < 10:
+                line = lines[i]
+                processed_lines += 1
+
                 if "\t" not in line:
+                    no_tab_lines += 1
+                    if processed_lines <= 10:
+                        print(f"Debug: タブなし行 {processed_lines}: {repr(line)}")
+                    i -= 1
                     continue
-                name, msg = line.split("\t", 1)
-                # ここをトリム後の一致に変更
-                if name.strip() == speaker.strip() and not any(
-                    x in line
-                    for x in ["☎", "[スタンプ]", "[写真]", "[ファイル]", "[動画]"]
-                ):
-                    msgs.append(msg)
-                if len(msgs) >= 10:
-                    break
+
+                # 日付フィルタリング
+                line_date = None
+                try:
+                    date_patterns = [
+                        r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})",
+                        r"(\d{4})年(\d{1,2})月(\d{1,2})日",
+                    ]
+
+                    for pattern in date_patterns:
+                        match = re.search(pattern, line)
+                        if match:
+                            year, month, day = match.groups()
+                            line_date = datetime(int(year), int(month), int(day))
+                            break
+
+                    if line_date and line_date < one_year_ago:
+                        filtered_by_date += 1
+                        if processed_lines <= 10:
+                            print(
+                                f"Debug: 日付フィルタ {processed_lines}: {repr(line)}"
+                            )
+                        i -= 1
+                        continue
+
+                except (ValueError, TypeError):
+                    pass
+
+                # 形式に応じて話者名とメッセージを抽出
+                name = None
+                msg = None
+
+                if detected_format == "line_format":
+                    parts = line.split("\t")
+                    time_match = re.match(r"^\d{1,2}:\d{2}$", parts[0].strip())
+                    if len(parts) >= 3 and time_match:
+                        name = parts[1].strip()
+                        msg = parts[2].strip()
+
+                        # 複数行メッセージの処理
+                        j = i + 1
+                        while j < len(lines):
+                            next_line = lines[j]
+                            # 次の行がメッセージ行でない場合（タブがない、または時間で始まる）
+                            if "\t" not in next_line:
+                                # 複数行メッセージの続き
+                                msg += "\n" + next_line
+                                j += 1
+                            elif re.match(r"^\d{1,2}:\d{2}\t", next_line):
+                                # 次のメッセージ行
+                                break
+                            else:
+                                j += 1
+                                break
+
+                        if processed_lines <= 10:
+                            msg_preview = msg[:50] if len(msg) > 50 else msg
+                            print(
+                                f"Debug: LINE形式解析 {processed_lines}: "
+                                f"話者='{name}', メッセージ='{msg_preview}'"
+                            )
+                else:
+                    try:
+                        name, msg = line.split("\t", 1)
+                        name = name.strip()
+                        msg = msg.strip()
+                        if processed_lines <= 10:
+                            msg_preview = msg[:50] if len(msg) > 50 else msg
+                            print(
+                                f"Debug: 従来形式解析 {processed_lines}: "
+                                f"話者='{name}', メッセージ='{msg_preview}'"
+                            )
+                    except ValueError:
+                        if processed_lines <= 10:
+                            print(f"Debug: 分割エラー {processed_lines}: {repr(line)}")
+                        i -= 1
+                        continue
+
+                # スキップすべきメッセージのチェック
+                skip_patterns = [
+                    "☎",
+                    "[スタンプ]",
+                    "[写真]",
+                    "[ファイル]",
+                    "[動画]",
+                    "メッセージの送信を取り消しました",
+                    "[ノート]",
+                    "通話をキャンセルしました",
+                    "通話時間",
+                ]
+
+                should_skip = any(pattern in line for pattern in skip_patterns)
+
+                # 話者名のマッチング
+                if name:
+                    if processed_lines <= 10:
+                        print(
+                            f"Debug: マッチング確認 {processed_lines}: "
+                            f"検索話者='{speaker}', 行話者='{name}', "
+                            f"一致={name == speaker}, スキップ={should_skip}"
+                        )
+
+                    if name == speaker and not should_skip and msg:
+                        matched_speaker += 1
+                        msgs.append(msg)
+                        print(f"Debug: マッチ成功 {matched_speaker}: '{msg[:50]}'")
+                    elif should_skip:
+                        skipped_messages += 1
+
+                i -= 1
+
+            print(
+                f"Debug: {speaker} - 総行数: {total_lines}, "
+                f"処理行数: {processed_lines}, タブなし: {no_tab_lines}, "
+                f"日付フィルタ: {filtered_by_date}, スキップ: {skipped_messages}, "
+                f"マッチ: {matched_speaker}, 最終取得: {len(msgs)}"
+            )
             return msgs[::-1]
 
         latest_msgs_a = speaker_msgs(txt1, a_name)

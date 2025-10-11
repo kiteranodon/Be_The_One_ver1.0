@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
 
 <head>
@@ -6,81 +6,200 @@
     <title>ダッシュボード</title>
     <style>
         body {
-            font-family: sans-serif;
+            background: #f5ffe9;
+            font-family: "Yu Gothic", YuGothic, sans-serif;
             margin: 0;
             padding: 0;
+            color: #466900;
+            min-height: 100vh;
         }
 
         .greeting {
-            background-color: #e3f2fd;
-            color: #263238;
-            padding: 32px 0 24px 0;
-            font-size: 2.0rem;
+            background: linear-gradient(135deg, #74ad1c, #8bc34a);
+            color: white;
+            padding: 40px 0 30px 0;
+            font-size: 2.2rem;
             text-align: center;
             font-weight: bold;
+            letter-spacing: 0.1em;
+            box-shadow: 0 4px 12px rgba(116, 173, 28, 0.3);
+        }
+
+        .main-container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 40px 20px;
         }
 
         .dashboard-flex {
             display: flex;
             justify-content: center;
             align-items: flex-start;
-            height: 60vh;
-            margin-top: 5vh;
+            gap: 40px;
+            margin-bottom: 50px;
         }
 
         .dashboard-panel {
-            width: 320px;
-            margin: 0 40px;
+            background: #fcffe9;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 4px 18px #d6e7ab4e;
             text-align: center;
+            min-width: 280px;
+            border: 2px solid #bedd60;
         }
 
         .big-btn {
-            width: 90%;
-            height: 70px;
-            margin-top: 40px;
-            font-size: 1.25rem;
-            border-radius: 10px;
+            width: 100%;
+            height: 80px;
+            font-size: 1.3rem;
+            border-radius: 15px;
             border: none;
-            background: #90caf9;
-            color: #222;
+            background: linear-gradient(135deg, #74ad1c, #8bc34a);
+            color: white;
             font-weight: bold;
-            transition: background 0.3s;
+            transition: all 0.3s ease;
             cursor: pointer;
+            margin-bottom: 15px;
         }
 
         .big-btn:hover {
-            background: #64b5f6;
+            background: linear-gradient(135deg, #5a8a0a, #74ad1c);
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(116, 173, 28, 0.4);
+        }
+
+        .big-btn:disabled {
+            background: linear-gradient(135deg, #bdbdbd, #e0e0e0);
+            color: #757575;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .big-btn:disabled:hover {
+            background: linear-gradient(135deg, #bdbdbd, #e0e0e0);
+            transform: none;
+            box-shadow: none;
         }
 
         .dev-label {
-            font-size: 0.98rem;
-            color: #888;
+            font-size: 1rem;
+            color: #8ca13c;
             margin-top: 8px;
+            font-weight: bold;
+        }
+
+        .character-section {
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        .character-panel {
+            background: #fcffe9;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 4px 18px #d6e7ab4e;
+            border: 2px solid #bedd60;
+            display: inline-block;
+            min-width: 350px;
+        }
+
+        .character-btn {
+            width: 100%;
+            height: 70px;
+            font-size: 1.2rem;
+            border-radius: 15px;
+            border: none;
+            background: linear-gradient(135deg, #ff9a9e, #fecfef);
+            color: #8b4a6b;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            margin-bottom: 15px;
+        }
+
+        .character-btn:hover {
+            background: linear-gradient(135deg, #ff8a8e, #febfef);
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(255, 154, 158, 0.4);
+        }
+
+        .character-label {
+            font-size: 1rem;
+            color: #8ca13c;
+            margin-top: 8px;
+            font-weight: bold;
+        }
+
+        @media screen and (max-width: 768px) {
+            .dashboard-flex {
+                flex-direction: column;
+                align-items: center;
+                gap: 30px;
+            }
+
+            .dashboard-panel {
+                min-width: 250px;
+            }
+
+            .character-panel {
+                min-width: 250px;
+            }
+
+            .greeting {
+                font-size: 1.8rem;
+                padding: 30px 0 25px 0;
+            }
+        }
+
+        @media screen and (max-width: 480px) {
+            .main-container {
+                padding: 20px 10px;
+            }
+
+            .dashboard-panel,
+            .character-panel {
+                padding: 20px;
+            }
+
+            .big-btn,
+            .character-btn {
+                height: 60px;
+                font-size: 1.1rem;
+            }
         }
     </style>
 </head>
 
 <body>
     <div class="greeting">{{ greeting }}、{{ username }}さん</div>
-    <div class="dashboard-flex">
-        <div class="dashboard-panel">
-            <form method="get" action="/chat">
-                <button class="big-btn" type="submit">Beフレとチャットする</button>
-            </form>
-        </div>
-        <div class="dashboard-panel">
-            <button class="big-btn" type="button" disabled>Beフレと音声通話する</button>
-            <div class="dev-label">（開発中）</div>
-        </div>
-    </div>
 
-    <div style="text-align: center; margin-top: 40px;">
-        <form method="get" action="/betheone_character">
-            <button class="big-btn" type="submit" style="background: linear-gradient(135deg, #ff9a9e, #fecfef); color: #8b4a6b; width: 300px;">
-                🤖 Beフレキャラクターを見る
-            </button>
-        </form>
-        <div class="dev-label">分析結果から生成されたAIフレンド</div>
+    <div class="main-container">
+        <div class="dashboard-flex">
+            <div class="dashboard-panel">
+                <form method="get" action="/chat">
+                    <button class="big-btn" type="submit">💬 Beフレとチャットする</button>
+                </form>
+                <div class="dev-label">会話データをアップロードして分析</div>
+            </div>
+
+            <div class="dashboard-panel">
+                <button class="big-btn" type="button" disabled>📞 Beフレと音声通話する</button>
+                <div class="dev-label">（開発中）</div>
+            </div>
+        </div>
+
+        <div class="character-section">
+            <div class="character-panel">
+                <form method="get" action="/betheone_character">
+                    <button class="character-btn" type="submit">
+                        🤖 Beフレキャラクターを見る
+                    </button>
+                </form>
+                <div class="character-label">分析結果から生成されたAIフレンド</div>
+            </div>
+        </div>
     </div>
 </body>
 

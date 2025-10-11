@@ -152,6 +152,34 @@
                 width: 98vw;
             }
         }
+
+        .file-preview {
+            margin-top: 10px;
+            padding: 10px;
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+
+        .preview-header {
+            font-weight: bold;
+            color: #495057;
+            margin-bottom: 8px;
+        }
+
+        .preview-content {
+            max-height: 150px;
+            overflow-y: auto;
+            background: white;
+            padding: 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
     </style>
 </head>
 
@@ -162,14 +190,22 @@
             <div class="chat-upload-container">
                 <div class="filebox">
                     <div class="upload-label">一人目</div>
-                    <input class="file-input" type="file" name="file1" accept=".txt" required>
+                    <input class="file-input" type="file" name="file1" accept=".txt" required onchange="previewFile(this, 'preview1')">
                     <div class="note">1人目のトーク履歴.txt</div>
+                    <div id="preview1" class="file-preview" style="display: none;">
+                        <div class="preview-header">ファイルプレビュー:</div>
+                        <div class="preview-content"></div>
+                    </div>
                 </div>
                 <div class="combine-arrow">＋</div>
                 <div class="filebox">
                     <div class="upload-label">二人目</div>
-                    <input class="file-input" type="file" name="file2" accept=".txt" required>
+                    <input class="file-input" type="file" name="file2" accept=".txt" required onchange="previewFile(this, 'preview2')">
                     <div class="note">2人目のトーク履歴.txt</div>
+                    <div id="preview2" class="file-preview" style="display: none;">
+                        <div class="preview-header">ファイルプレビュー:</div>
+                        <div class="preview-content"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -177,6 +213,30 @@
             <button class="analyze-btn" type="submit" formaction="/analyze">分析する</button>
         </div>
     </form>
+
+    <script>
+        function previewFile(input, previewId) {
+            const file = input.files[0];
+            const preview = document.getElementById(previewId);
+            const previewContent = preview.querySelector('.preview-content');
+
+            if (file && file.type === 'text/plain') {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const content = e.target.result;
+                    // 最初の10行のみを表示
+                    const lines = content.split('\n').slice(0, 10);
+                    const previewText = lines.join('\n');
+
+                    previewContent.textContent = previewText;
+                    preview.style.display = 'block';
+                };
+                reader.readAsText(file);
+            } else {
+                preview.style.display = 'none';
+            }
+        }
+    </script>
 </body>
 
 </html>
