@@ -445,16 +445,23 @@ def clean_json_string(json_str):
     # 不要な文字を除去
     json_str = json_str.strip()
 
-    # 改行文字を適切に処理
-    json_str = json_str.replace("\n", "\\n").replace("\r", "\\r")
+    # 既にエスケープされた改行文字を一旦元に戻す
+    json_str = json_str.replace("\\n", "\n").replace("\\r", "\r")
+    json_str = json_str.replace("\\t", "\t")
 
-    # タブ文字を適切に処理
-    json_str = json_str.replace("\t", "\\t")
+    # 実際の改行やタブがある場合は削除（JSONの値内ではない）
+    # ただし、文字列値内の改行は保持したいので、慎重に処理
+    # フォーマットされたJSONの改行とインデントを削除
+    import json
 
-    # バックスラッシュのエスケープを修正
-    json_str = json_str.replace("\\\\", "\\")
-
-    return json_str
+    try:
+        # まずそのままパース試行
+        parsed = json.loads(json_str)
+        # 成功したら再度文字列化（改行なし）
+        return json.dumps(parsed, ensure_ascii=False)
+    except json.JSONDecodeError:
+        # パース失敗なら元の文字列を返す
+        return json_str
 
 
 def extract_fallback_analysis(text, speaker):
@@ -635,19 +642,32 @@ def analyze_with_openai(msglist, speaker, other):
                 try:
                     json_str = method(fin)
                     if json_str:
-                        print(f"Debug: 方法{i+1}でJSON抽出成功: {repr(json_str)}")
-                        # JSON文字列をクリーンアップ
-                        json_str = clean_json_string(json_str)
-                        print(f"Debug: クリーンアップ後: {repr(json_str)}")
+                        print(
+                            f"Debug: 方法{i+1}でJSON抽出成功: "
+                            f"{repr(json_str[:100])}..."
+                        )
 
-                        out = json.loads(json_str)
-                        print(f"Debug: JSON解析成功: {out}")
-                        break
+                        # 直接パースを試行
+                        try:
+                            out = json.loads(json_str)
+                            print(f"Debug: JSON解析成功（方法{i+1}）: {out}")
+                            break
+                        except json.JSONDecodeError:
+                            # パース失敗したらクリーンアップして再試行
+                            cleaned = clean_json_string(json_str)
+                            print(
+                                f"Debug: クリーンアップ後再試行: "
+                                f"{repr(cleaned[:100])}..."
+                            )
+                            out = json.loads(cleaned)
+                            print(
+                                f"Debug: JSON解析成功（方法{i+1}、"
+                                f"クリーンアップ後）: {out}"
+                            )
+                            break
+
                 except json.JSONDecodeError as e:
                     print(f"Debug: 方法{i+1}でJSON解析エラー: {e}")
-                    print(
-                        f"Debug: 問題のある文字列: {repr(json_str if 'json_str' in locals() else 'None')}"
-                    )
                     continue
                 except Exception as e:
                     print(f"Debug: 方法{i+1}でエラー: {e}")
@@ -1048,25 +1068,68 @@ def analyze():
 
     if b_name and not latest_msgs_b:
         # 一度も抽出できなかった場合のみ再推定
-        re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
-        candidates = re_name.findall("\n".join(txt2.splitlines()[:150]))
+        print(
+            f"Debug: 2人目の発話が0件のため再推定を開始 - " f"現在のb_name: '{b_name}'"
+        )
+
+        # 形式に応じて話者名抽出
+        if detected_format2 == "line_format":
+            # LINE形式: 時時:分分\t話者\t会話本文
+            re_name = re.compile(r"^\d{1,2}:\d{2}\t([^\t]+)\t", re.MULTILINE)
+            candidates = re_name.findall(txt2)
+        else:
+            # 従来の形式
+            re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+            candidates = re_name.findall("\n".join(txt2.splitlines()[:150]))
+
+        print(f"Debug: 抽出された候補: {candidates[:20]}")
+
         # ユーザーネーム（共通名）は除外
         filtered = [
             n
             for n in candidates
             if n != user_name and not n.isdigit() and not (len(n) > 1 and n.isnumeric())
         ]
+
+        print(f"Debug: フィルタ後の候補: {filtered[:20]}")
+
         most = Counter(filtered).most_common(1)
         if most:
-            b_name = most[0][0]
+            new_b_name = most[0][0]
+            print(f"Debug: 最頻出話者: '{new_b_name}' " f"(出現回数: {most[0][1]})")
+            b_name = new_b_name
             latest_msgs_b = speaker_msgs(txt2, b_name)
+            print(
+                f"Debug: 再推定後のb_name: '{b_name}', " f"発話数: {len(latest_msgs_b)}"
+            )
+
+            # 再度分析
+            if latest_msgs_b:
+                analyze2 = analyze_with_openai(
+                    latest_msgs_b, b_name or "二人目", user_name or "ユーザー"
+                )
+                # データベースに再保存
+                if user_name:
+                    save_analysis_result(user_name, b_name or "二人目", analyze2)
+        else:
+            print("Debug: 再推定でも候補が見つかりませんでした")
 
     def extract_speaker_candidates(txt):
         import re
         from collections import Counter
 
-        re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]{1,20})\t")
-        names = re_name.findall(txt)
+        # 形式を検出
+        detected_fmt, _ = detect_conversation_format(txt)
+
+        if detected_fmt == "line_format":
+            # LINE形式: 時時:分分\t話者\t会話本文
+            re_name = re.compile(r"^\d{1,2}:\d{2}\t([^\t]+)\t", re.MULTILINE)
+            names = re_name.findall(txt)
+        else:
+            # 従来の形式
+            re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]{1,20})\t")
+            names = re_name.findall(txt)
+
         # 数字単体・すでにユーザ名として推定されたもの・空を除外
         freq = Counter([n for n in names if n and not n.isdigit()])
         return freq.most_common()
