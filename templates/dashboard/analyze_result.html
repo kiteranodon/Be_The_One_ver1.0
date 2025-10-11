@@ -223,15 +223,24 @@
         </div>
     </div>
 
-    <!-- 発話記録削除ボタン -->
+    <!-- ボタン群 -->
     <div style="text-align: center; margin-top: 30px;">
+        <!-- Beフレ作成ボタン -->
+        <form method="GET" action="{{ url_for('betheone_character') }}" style="display: inline; margin-right: 15px;">
+            <button type="submit" style="background: linear-gradient(135deg, #ff9a9e, #fecfef); color: #8b4a6b; border: none; padding: 15px 30px; border-radius: 25px; font-size: 1.1rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 15px rgba(255, 154, 158, 0.3); transition: all 0.3s ease;">
+                🤖 Beフレを作成する
+            </button>
+        </form>
+
+        <!-- 発話記録削除ボタン -->
         <form method="POST" action="{{ url_for('clear_chat_data') }}" style="display: inline;">
             <button type="submit" style="background: #ff6b6b; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 1rem; cursor: pointer; box-shadow: 0 2px 8px rgba(255, 107, 107, 0.3);">
                 発話記録を削除
             </button>
         </form>
-        <div style="margin-top: 8px; font-size: 0.9em; color: #8ca13c;">
-            削除後はダッシュボードに戻ります
+
+        <div style="margin-top: 12px; font-size: 0.9em; color: #8ca13c;">
+            Beフレ作成で分析結果からAIフレンドを生成 | 削除でダッシュボードに戻ります
         </div>
     </div>
 </body>

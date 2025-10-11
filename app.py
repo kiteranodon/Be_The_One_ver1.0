@@ -1,4 +1,13 @@
-from flask import Flask, redirect, url_for, render_template, request, flash, session
+from flask import (
+    Flask,
+    redirect,
+    url_for,
+    render_template,
+    request,
+    flash,
+    session,
+    jsonify,
+)
 from peewee import (
     SqliteDatabase,
     Model,
@@ -154,6 +163,7 @@ def login():
             db.close()
             if user:
                 session["user_id"] = user.id
+                session["user_name"] = user.username  # ユーザー名もセッションに保存
                 flash(f"ようこそ、{user.username}さん")
                 return redirect(url_for("dashboard"))
             else:
@@ -433,9 +443,22 @@ def analyze():
         )
 
         # 5) 分析結果をデータベースに保存
+        print(f"Debug: user_name = {user_name}")
+        print(f"Debug: a_name = {a_name}, b_name = {b_name}")
+
+        # セッションからユーザー名を取得（フォールバック）
+        session_user = session.get("user_name", "")
+        if not user_name and session_user:
+            user_name = session_user
+            print(f"Debug: セッションからユーザー名を取得: {user_name}")
+
         if user_name:
+            print("Debug: 分析結果をデータベースに保存中...")
             save_analysis_result(user_name, a_name or "一人目", analyze1)
             save_analysis_result(user_name, b_name or "二人目", analyze2)
+            print("Debug: 分析結果の保存完了")
+        else:
+            print("Debug: user_nameが空のため保存をスキップ")
     else:
         user_candidates = []
         analyze1 = analyze2 = dict(
@@ -511,8 +534,106 @@ def betheone_character():
     """Beフレキャラクター生成画面"""
     # セッションから分析結果を取得
     user_name = session.get("user_name", "ユーザー")
+    print(f"Debug: user_name = {user_name}")
 
     # 最新の分析結果をデータベースから取得
+    try:
+        # デバッグ: データベース内の全レコードを確認
+        all_records = AnalysisResult.select().where(AnalysisResult.user_id == user_name)
+        print(f"Debug: データベース内のレコード数 = {all_records.count()}")
+
+        latest_analysis1 = (
+            AnalysisResult.select()
+            .where(AnalysisResult.user_id == user_name)
+            .order_by(AnalysisResult.created_at.desc())
+            .limit(1)
+            .first()
+        )
+
+        latest_analysis2 = (
+            AnalysisResult.select()
+            .where(AnalysisResult.user_id == user_name)
+            .order_by(AnalysisResult.created_at.desc())
+            .offset(1)
+            .limit(1)
+            .first()
+        )
+
+        print(f"Debug: latest_analysis1 = {latest_analysis1}")
+        print(f"Debug: latest_analysis2 = {latest_analysis2}")
+
+        if latest_analysis1 and latest_analysis2:
+            # 分析結果を辞書形式に変換
+            analyze1 = {
+                "character": latest_analysis1.character,
+                "tone": latest_analysis1.tone,
+                "mannerism": latest_analysis1.mannerism,
+                "relation": latest_analysis1.relation,
+                "summary": latest_analysis1.summary,
+                "error": latest_analysis1.error_message,
+            }
+
+            analyze2 = {
+                "character": latest_analysis2.character,
+                "tone": latest_analysis2.tone,
+                "mannerism": latest_analysis2.mannerism,
+                "relation": latest_analysis2.relation,
+                "summary": latest_analysis2.summary,
+                "error": latest_analysis2.error_message,
+            }
+
+            # Beフレキャラクターを生成
+            betheone_data = create_betheone_character(analyze1, analyze2, user_name)
+
+            return render_template(
+                "dashboard/betheone_character.html",
+                betheone_data=betheone_data,
+                user_name=user_name,
+            )
+        else:
+            print("Debug: 分析結果が見つかりません - デフォルトキャラクターを表示")
+            # 分析結果がない場合でも、デフォルトのBeフレキャラクターを表示
+            default_analyze1 = {
+                "character": "明るく親しみやすい性格",
+                "tone": "丁寧で温かい口調",
+                "mannerism": "「〜ですね」「〜ですよ」をよく使う",
+                "relation": "親しみやすい友人関係",
+                "summary": "楽しい会話を心がけています",
+                "error": "",
+            }
+
+            default_analyze2 = {
+                "character": "優しく思いやりのある性格",
+                "tone": "穏やかで落ち着いた口調",
+                "mannerism": "「〜だと思います」「〜かもしれません」をよく使う",
+                "relation": "信頼できる友人関係",
+                "summary": "相手の気持ちを大切にした会話をします",
+                "error": "",
+            }
+
+            # デフォルトのBeフレキャラクターを生成
+            betheone_data = create_betheone_character(
+                default_analyze1, default_analyze2, user_name
+            )
+
+            return render_template(
+                "dashboard/betheone_character.html",
+                betheone_data=betheone_data,
+                user_name=user_name,
+            )
+
+    except Exception as e:
+        print(f"Beフレキャラクター取得エラー: {e}")
+        flash("Beフレキャラクターの生成に失敗しました。", "error")
+        return redirect(url_for("dashboard"))
+
+
+@app.route("/betheone_talk")
+def betheone_talk():
+    """Beフレとのチャット画面"""
+    user_name = session.get("user_name", "ユーザー")
+
+    # 最新のBeフレキャラクター情報を取得
     try:
         latest_analysis1 = (
             AnalysisResult.select()
@@ -553,20 +674,84 @@ def betheone_character():
 
             # Beフレキャラクターを生成
             betheone_data = create_betheone_character(analyze1, analyze2, user_name)
-
-            return render_template(
-                "dashboard/betheone_character.html",
-                betheone_data=betheone_data,
-                user_name=user_name,
-            )
         else:
-            flash("分析結果が見つかりません。まず分析を実行してください。", "error")
-            return redirect(url_for("chat"))
+            # デフォルトキャラクター
+            default_analyze1 = {
+                "character": "明るく親しみやすい性格",
+                "tone": "丁寧で温かい口調",
+                "mannerism": "「〜ですね」「〜ですよ」をよく使う",
+                "relation": "親しみやすい友人関係",
+                "summary": "楽しい会話を心がけています",
+                "error": "",
+            }
+
+            default_analyze2 = {
+                "character": "優しく思いやりのある性格",
+                "tone": "穏やかで落ち着いた口調",
+                "mannerism": "「〜だと思います」「〜かもしれません」をよく使う",
+                "relation": "信頼できる友人関係",
+                "summary": "相手の気持ちを大切にした会話をします",
+                "error": "",
+            }
+
+            betheone_data = create_betheone_character(
+                default_analyze1, default_analyze2, user_name
+            )
+
+        return render_template(
+            "dashboard/betheone_talk.html",
+            betheone_data=betheone_data,
+            user_name=user_name,
+        )
 
     except Exception as e:
-        print(f"Beフレキャラクター取得エラー: {e}")
-        flash("Beフレキャラクターの生成に失敗しました。", "error")
+        print(f"Beフレトーク取得エラー: {e}")
+        flash("Beフレトークの生成に失敗しました。", "error")
         return redirect(url_for("dashboard"))
+
+
+@app.route("/delete_all_data", methods=["POST"])
+def delete_all_data():
+    """すべてのデータを削除してダッシュボードに戻る"""
+    try:
+        user_name = session.get("user_name", "")
+
+        if not user_name:
+            return jsonify({"success": False, "error": "ユーザー情報が見つかりません"})
+
+        # データベース接続
+        db.connect(reuse_if_open=True)
+
+        # 1. analysis_resultsテーブルから該当ユーザーのデータを削除
+        deleted_analysis_count = (
+            AnalysisResult.delete().where(AnalysisResult.user_id == user_name).execute()
+        )
+
+        print(f"Debug: 削除された分析結果レコード数 = {deleted_analysis_count}")
+
+        # 2. セッションからチャット関連データを削除（user_nameは保持）
+        session.pop("txt1", None)
+        session.pop("txt2", None)
+        session.pop("file1_name", None)
+        session.pop("file2_name", None)
+        # user_nameは削除しない（ダッシュボードで必要）
+
+        # データベース接続を閉じる
+        db.close()
+
+        return jsonify(
+            {
+                "success": True,
+                "message": f"データを削除しました（分析結果: {deleted_analysis_count}件）",
+            }
+        )
+
+    except Exception as e:
+        print(f"データ削除エラー: {e}")
+        db.close()
+        return jsonify(
+            {"success": False, "error": f"データ削除に失敗しました: {str(e)}"}
+        )
 
 
 if __name__ == "__main__":

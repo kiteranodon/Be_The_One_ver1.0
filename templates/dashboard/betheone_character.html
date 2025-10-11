@@ -184,6 +184,14 @@
         <h1>🤖 Beフレキャラクター</h1>
         <div class="subtitle">{{ user_name }}さん専用のAIフレンドが完成しました！</div>
 
+        {% if not betheone_data.original_analysis1.character or betheone_data.original_analysis1.character == "明るく親しみやすい性格" %}
+        <div style="background: #fff3cd; border: 2px solid #ffeaa7; border-radius: 10px; padding: 15px; margin-bottom: 20px; text-align: center; color: #856404;">
+            <strong>📝 デフォルトキャラクター</strong><br>
+            分析結果がないため、サンプルキャラクターを表示しています。<br>
+            より個性的なBeフレを作るには、まず「Beフレとチャットする」で分析を実行してください。
+        </div>
+        {% endif %}
+
         <div class="character-card">
             <div class="character-title">✨ あなたのBeフレの特徴</div>
 
@@ -251,6 +259,17 @@
 
         <div class="back-button">
             <a href="{{ url_for('dashboard') }}">ダッシュボードに戻る</a>
+        </div>
+
+        <div style="text-align: center; margin-top: 20px;">
+            <form method="GET" action="{{ url_for('betheone_talk') }}" style="display: inline;">
+                <button type="submit" style="background: linear-gradient(135deg, #4CAF50, #81C784); color: white; border: none; padding: 18px 35px; border-radius: 30px; font-size: 1.2rem; font-weight: bold; cursor: pointer; box-shadow: 0 6px 20px rgba(76, 175, 80, 0.3); transition: all 0.3s ease;">
+                    💬 チャットを開始する
+                </button>
+            </form>
+            <div style="margin-top: 10px; font-size: 0.9em; color: #8ca13c;">
+                Beフレと実際にお話ししてみましょう！
+            </div>
         </div>
     </div>
 </body>
