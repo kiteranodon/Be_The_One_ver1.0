@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>ログイン</title>
+</head>
+
+<body>
+    <h2>ログイン</h2>
+    <form method="POST">
+        <label for="username">ユーザーネーム：</label>
+        <input type="text" id="username" name="username" required><br>
+        <label for="password">パスワード：</label>
+        <input type="password" id="password" name="password" required><br>
+        <button type="submit">ログイン</button>
+    </form>
+    <p>アカウントをお持ちでない方は<a href="{{ url_for('signup') }}">新規登録</a>へ</p>
+    {% with messages = get_flashed_messages() %}
+    {% if messages %}
+    <ul>
+        {% for message in messages %}
+        <li>{{ message }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% endwith %}
+</body>
+
+</html>

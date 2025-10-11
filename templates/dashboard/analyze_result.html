@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>分析結果</title>
+    <style>
+        body {
+            background: #f5ffe9;
+            font-family: "Yu Gothic", YuGothic, sans-serif;
+            margin: 0;
+            color: #466900;
+        }
+
+        .main {
+            max-width: 740px;
+            margin: 50px auto;
+            background: #fcffe9;
+            border-radius: 24px;
+            box-shadow: 0 4px 18px #d6e7ab4e;
+            padding: 32px 28px 38px 28px;
+        }
+
+        h2 {
+            color: #74ad1c;
+            margin-top: 0;
+            font-size: 1.82rem;
+            text-align: center;
+            letter-spacing: 0.1em;
+        }
+
+        .userset {
+            background: #faffd7;
+            border: 2px solid #bedd60;
+            border-radius: 10px;
+            padding: 17px 25px;
+            margin-bottom: 32px;
+            text-align: center;
+        }
+
+        .userset span {
+            background: #ecffd1;
+            border-radius: 5px;
+            color: #4d5f38;
+            font-size: 1.13rem;
+            padding: 5px 17px;
+            margin: 0 8px;
+            display: inline-block;
+            border: 1px solid #d5ffba;
+        }
+
+        .namebox {
+            font-size: 1.15em;
+            color: #79b626;
+            margin-bottom: 6px;
+        }
+
+        .msglist {
+            background: #fafede;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            padding: 9px 12px;
+            font-size: 0.98em;
+        }
+
+        .msglist ul {
+            margin: 0;
+            padding-left: 18px;
+        }
+
+        .analysis-table {
+            width: 100%;
+            background: #fff;
+            border-collapse: separate;
+            border-spacing: 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px #d3eab680;
+            margin-bottom: 26px;
+            font-size: 1.01rem;
+        }
+
+        .analysis-table th,
+        .analysis-table td {
+            border-bottom: 1.5px solid #c5e79b44;
+            padding: 12px 12px 12px 8px;
+            text-align: left;
+        }
+
+        .analysis-table th {
+            background: #e8ffc2;
+            color: #41660c;
+            width: 18vw;
+        }
+
+        .analysis-table td {
+            background: #fff;
+            color: #3b5021;
+        }
+
+        .analysis-section {
+            margin-bottom: 38px;
+        }
+
+        .summary-box {
+            background: #f8ffd7;
+            border: 1.3px dotted #bddd84;
+            border-radius: 9px;
+            padding: 10px 13px;
+            min-height: 32px;
+            margin: 8px 0 0 0;
+            font-size: 0.99rem;
+        }
+
+        @media screen and (max-width: 700px) {
+            .main {
+                margin: 0;
+                border-radius: 0;
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="main">
+        <h2>分析結果</h2>
+        <div style="margin-bottom:7px;color:#97b81f">推定ユーザーネーム: <span style="font-weight:bold;">{{ user_name }}</span></div>
+        <div class="userset">
+            <b>ユーザーネーム候補 (両方のトークに登場):</b>
+            {% if user_candidates %}
+            {% for u in user_candidates %}
+            <span>{{ u }}</span>
+            {% endfor %}
+            {% else %}
+            <span style="color: #b6ca84">（候補が見つかりませんでした）</span>
+            {% endif %}
+        </div>
+
+        <div class="analysis-section">
+            <div class="namebox">1人目（{{ a_name }} さん）の直近10発話：</div>
+            <div class="msglist">
+                <ul>
+                    {% for m in msgs_a %}<li>{{ m }}</li>{% endfor %}
+                    {% if not msgs_a %}<li style="color:#b3b86d;">発話が見つかりません</li>{% endif %}
+                </ul>
+            </div>
+            <h3>会話相手分析</h3>
+            <table class="analysis-table">
+                <tr>
+                    <th>性格</th>
+                    <td>{{ analyze1.character or '（未解析）' }}</td>
+                </tr>
+                <tr>
+                    <th>口調</th>
+                    <td>{{ analyze1.tone or '（未解析）' }}</td>
+                </tr>
+                <tr>
+                    <th>口癖</th>
+                    <td>{{ analyze1.mannerism or '（未解析）' }}</td>
+                </tr>
+                <tr>
+                    <th>ユーザーネームとの関係性</th>
+                    <td>{{ analyze1.relation or '（未解析）' }}</td>
+                </tr>
+            </table>
+            <div><b>最近の会話内容まとめ</b></div>
+            <div class="summary-box">{{ analyze1.summary or '（未解析）' }}</div>
+        </div>
+
+        <div class="analysis-section">
+            <div class="namebox">2人目（{{ b_name }} さん）の直近10発話：</div>
+            <div class="msglist">
+                <ul>
+                    {% for m in msgs_b %}<li>{{ m }}</li>{% endfor %}
+                    {% if not msgs_b %}<li style="color:#b3b86d;">発話が見つかりません</li>{% endif %}
+                </ul>
+            </div>
+            <h3>会話相手分析</h3>
+            <table class="analysis-table">
+                <tr>
+                    <th>性格</th>
+                    <td>{{ analyze2.character or '（未解析）' }}</td>
+                </tr>
+                <tr>
+                    <th>口調</th>
+                    <td>{{ analyze2.tone or '（未解析）' }}</td>
+                </tr>
+                <tr>
+                    <th>口癖</th>
+                    <td>{{ analyze2.mannerism or '（未解析）' }}</td>
+                </tr>
+                <tr>
+                    <th>ユーザーネームとの関係性</th>
+                    <td>{{ analyze2.relation or '（未解析）' }}</td>
+                </tr>
+            </table>
+            <div><b>最近の会話内容まとめ</b></div>
+            <div class="summary-box">{{ analyze2.summary or '（未解析）' }}</div>
+        </div>
+    </div>
+</body>
+
+</html>

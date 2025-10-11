@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Beフレ チャットアップロード</title>
+    <style>
+        body {
+            font-family: "Yu Gothic", YuGothic, sans-serif;
+            background: #f6ffe5;
+            margin: 0;
+            padding: 0;
+        }
+
+        .upload-main {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            height: 60vh;
+            padding-top: 60px;
+        }
+
+        .chat-upload-container {
+            display: flex;
+            justify-content: center;
+            align-items: stretch;
+            background: linear-gradient(90deg, #e9ffd8 0%, #cdffb0 100%);
+            border-radius: 30px;
+            box-shadow: 0 2px 16px #b5c49d50;
+            padding: 40px 40px 28px 40px;
+            gap: 0;
+        }
+
+        .filebox {
+            width: 230px;
+            padding: 24px 12px 32px 12px;
+            background: #ffffe0;
+            border: 2.5px solid #b0e57c;
+            box-shadow: 0px 2px 8px #c5e3a7ee;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border-radius: 30px 0 0 30px;
+            margin-right: -11px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .filebox+.filebox {
+            border-radius: 0 30px 30px 0;
+            margin-right: 0;
+            margin-left: -11px;
+            z-index: 1;
+        }
+
+        .upload-label {
+            font-weight: bold;
+            color: #5e954e;
+            font-size: 1.08rem;
+            margin-bottom: 14px;
+        }
+
+        .file-input {
+            background: #f7ffe6;
+            border: 1.5px solid #a6c95b;
+            border-radius: 7px;
+            padding: 10px 2px;
+            margin-bottom: 8px;
+            width: 90%;
+        }
+
+        .note {
+            color: #888;
+            font-size: 0.92rem;
+            margin-top: 0;
+            text-align: center;
+        }
+
+        .combine-arrow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 50px;
+            font-size: 2.8rem;
+            color: #beee84;
+            font-weight: bold;
+            position: relative;
+            z-index: 3;
+            margin-left: -8px;
+            margin-right: -8px;
+            user-select: none;
+        }
+
+        .bottom-form {
+            width: 380px;
+            margin: 44px auto 0 auto;
+            text-align: center;
+        }
+
+        .analyze-btn {
+            width: 230px;
+            height: 64px;
+            background: linear-gradient(90deg, #bbf36b 10%, #fafeb7 100%);
+            border: none;
+            border-radius: 16px;
+            color: #3c5c28;
+            font-size: 1.35rem;
+            font-weight: bold;
+            box-shadow: 0 2px 8px #b7dba0a0;
+            cursor: pointer;
+            transition: background 0.13s;
+            margin-top: 18px;
+        }
+
+        .analyze-btn:hover {
+            background: linear-gradient(90deg, #d1fca6 10%, #f7fec5 100%);
+        }
+
+        .title {
+            color: #689928;
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-top: 48px;
+            margin-bottom: 15px;
+        }
+
+        @media screen and (max-width: 650px) {
+            .chat-upload-container {
+                flex-direction: column;
+                padding: 16px 6vw;
+            }
+
+            .filebox,
+            .filebox+.filebox {
+                width: 98vw;
+                max-width: 320px;
+                margin: 0 auto 16px auto;
+                border-radius: 30px;
+            }
+
+            .combine-arrow {
+                display: none;
+            }
+
+            .upload-main {
+                padding-top: 24px;
+                height: auto;
+            }
+
+            .bottom-form {
+                width: 98vw;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="title">LINEトーク履歴 .txtを2人分アップロード</div>
+    <form method="post" enctype="multipart/form-data" action="/chat">
+        <div class="upload-main">
+            <div class="chat-upload-container">
+                <div class="filebox">
+                    <div class="upload-label">一人目</div>
+                    <input class="file-input" type="file" name="file1" accept=".txt" required>
+                    <div class="note">1人目のトーク履歴.txt</div>
+                </div>
+                <div class="combine-arrow">＋</div>
+                <div class="filebox">
+                    <div class="upload-label">二人目</div>
+                    <input class="file-input" type="file" name="file2" accept=".txt" required>
+                    <div class="note">2人目のトーク履歴.txt</div>
+                </div>
+            </div>
+        </div>
+        <div class="bottom-form">
+            <button class="analyze-btn" type="submit" formaction="/analyze">分析する</button>
+        </div>
+    </form>
+</body>
+
+</html>

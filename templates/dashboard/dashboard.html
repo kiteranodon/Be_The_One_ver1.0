@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>ダッシュボード</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .greeting {
+            background-color: #e3f2fd;
+            color: #263238;
+            padding: 32px 0 24px 0;
+            font-size: 2.0rem;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .dashboard-flex {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            height: 60vh;
+            margin-top: 5vh;
+        }
+
+        .dashboard-panel {
+            width: 320px;
+            margin: 0 40px;
+            text-align: center;
+        }
+
+        .big-btn {
+            width: 90%;
+            height: 70px;
+            margin-top: 40px;
+            font-size: 1.25rem;
+            border-radius: 10px;
+            border: none;
+            background: #90caf9;
+            color: #222;
+            font-weight: bold;
+            transition: background 0.3s;
+            cursor: pointer;
+        }
+
+        .big-btn:hover {
+            background: #64b5f6;
+        }
+
+        .dev-label {
+            font-size: 0.98rem;
+            color: #888;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="greeting">{{ greeting }}、{{ username }}さん</div>
+    <div class="dashboard-flex">
+        <div class="dashboard-panel">
+            <form method="get" action="/chat">
+                <button class="big-btn" type="submit">Beフレとチャットする</button>
+            </form>
+        </div>
+        <div class="dashboard-panel">
+            <button class="big-btn" type="button" disabled>Beフレと音声通話する</button>
+            <div class="dev-label">（開発中）</div>
+        </div>
+    </div>
+</body>
+
+</html>
