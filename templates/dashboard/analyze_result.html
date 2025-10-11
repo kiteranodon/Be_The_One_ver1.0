@@ -138,6 +138,13 @@
 
         <div class="analysis-section">
             <div class="namebox">1人目（{{ a_name }} さん）の直近10発話：</div>
+            <div style="margin:0 0 5px 0;font-size:0.99em;color:#8ca13c">
+                1人目候補名（頻度順）:
+                {% for n, cnt in candidates_a[:7] %}
+                <span style="background:#ebfac8;padding:1px 7px;border-radius:6px;margin-right:3px">{{ n }}<small>({{ cnt }})</small></span>
+                {% endfor %}
+                ｜直近10発話: <strong>{{ len_msgs_a }}</strong>件
+            </div>
             <div class="msglist">
                 <ul>
                     {% for m in msgs_a %}<li>{{ m }}</li>{% endfor %}
@@ -165,10 +172,22 @@
             </table>
             <div><b>最近の会話内容まとめ</b></div>
             <div class="summary-box">{{ analyze1.summary or '（未解析）' }}</div>
+            {% if analyze1.error %}
+            <div style="color: #ff6b6b; font-size: 0.9em; margin-top: 8px;">
+                ⚠️ エラー: {{ analyze1.error }}
+            </div>
+            {% endif %}
         </div>
 
         <div class="analysis-section">
             <div class="namebox">2人目（{{ b_name }} さん）の直近10発話：</div>
+            <div style="margin:0 0 5px 0;font-size:0.99em;color:#8ca13c">
+                2人目候補名（頻度順）:
+                {% for n, cnt in candidates_b[:7] %}
+                <span style="background:#ebfac8;padding:1px 7px;border-radius:6px;margin-right:3px">{{ n }}<small>({{ cnt }})</small></span>
+                {% endfor %}
+                ｜直近10発話: <strong>{{ len_msgs_b }}</strong>件
+            </div>
             <div class="msglist">
                 <ul>
                     {% for m in msgs_b %}<li>{{ m }}</li>{% endfor %}
@@ -196,6 +215,23 @@
             </table>
             <div><b>最近の会話内容まとめ</b></div>
             <div class="summary-box">{{ analyze2.summary or '（未解析）' }}</div>
+            {% if analyze2.error %}
+            <div style="color: #ff6b6b; font-size: 0.9em; margin-top: 8px;">
+                ⚠️ エラー: {{ analyze2.error }}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 発話記録削除ボタン -->
+    <div style="text-align: center; margin-top: 30px;">
+        <form method="POST" action="{{ url_for('clear_chat_data') }}" style="display: inline;">
+            <button type="submit" style="background: #ff6b6b; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 1rem; cursor: pointer; box-shadow: 0 2px 8px rgba(255, 107, 107, 0.3);">
+                発話記録を削除
+            </button>
+        </form>
+        <div style="margin-top: 8px; font-size: 0.9em; color: #8ca13c;">
+            削除後はダッシュボードに戻ります
         </div>
     </div>
 </body>

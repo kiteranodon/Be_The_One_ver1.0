@@ -25,12 +25,33 @@ class User(Model):
         table_name = "users"
 
 
+class AnalysisResult(Model):
+    """分析結果テーブルのモデル"""
+
+    id = AutoField(primary_key=True)
+    user_id = CharField(max_length=50, verbose_name="ユーザーネーム")
+    speaker_name = CharField(max_length=100, verbose_name="話者名")
+    character = CharField(max_length=1000, verbose_name="性格分析")
+    tone = CharField(max_length=1000, verbose_name="口調分析")
+    mannerism = CharField(max_length=1000, verbose_name="口癖分析")
+    relation = CharField(max_length=1000, verbose_name="関係性分析")
+    summary = CharField(max_length=1000, verbose_name="会話要約")
+    error_message = CharField(
+        max_length=500, null=True, verbose_name="エラーメッセージ"
+    )
+    created_at = DateTimeField(verbose_name="作成日時")
+
+    class Meta:
+        database = db
+        table_name = "analysis_results"
+
+
 def create_tables():
     """テーブルを作成"""
     try:
         db.connect()
-        db.create_tables([User], safe=True)
-        print("✅ ユーザーテーブルが正常に作成されました")
+        db.create_tables([User, AnalysisResult], safe=True)
+        print("✅ ユーザーテーブルと分析結果テーブルが正常に作成されました")
     except Exception as e:
         print(f"❌ テーブル作成エラー: {e}")
     finally:

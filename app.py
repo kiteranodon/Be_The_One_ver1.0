@@ -38,6 +38,88 @@ class User(Model):
         table_name = "users"
 
 
+# 分析結果保存用モデル
+class AnalysisResult(Model):
+    id = AutoField()
+    user_id = CharField(max_length=50)  # ユーザーネーム
+    speaker_name = CharField(max_length=100)  # 話者名（1人目/2人目）
+    character = CharField(max_length=1000)  # 性格分析
+    tone = CharField(max_length=1000)  # 口調分析
+    mannerism = CharField(max_length=1000)  # 口癖分析
+    relation = CharField(max_length=1000)  # 関係性分析
+    summary = CharField(max_length=1000)  # 会話要約
+    error_message = CharField(max_length=500, null=True)  # エラーメッセージ
+    created_at = DateTimeField(default=datetime.now)
+
+    class Meta:
+        database = db
+        table_name = "analysis_results"
+
+
+def save_analysis_result(user_name, speaker_name, analysis_data):
+    """分析結果をデータベースに保存"""
+    try:
+        AnalysisResult.create(
+            user_id=user_name,
+            speaker_name=speaker_name,
+            character=analysis_data.get("character", ""),
+            tone=analysis_data.get("tone", ""),
+            mannerism=analysis_data.get("mannerism", ""),
+            relation=analysis_data.get("relation", ""),
+            summary=analysis_data.get("summary", ""),
+            error_message=analysis_data.get("error", ""),
+        )
+        return True
+    except Exception as e:
+        print(f"分析結果保存エラー: {e}")
+        return False
+
+
+def create_betheone_character(analyze1, analyze2, user_name):
+    """2人の分析結果からBeフレキャラクターを生成"""
+    try:
+        # 性格の組み合わせ（中間を取る）
+        char1 = analyze1.get("character", "")
+        char2 = analyze2.get("character", "")
+        combined_character = f"{char1}と{char2}の性格を組み合わせた、バランスの取れた個性豊かなキャラクター"
+
+        # 口調は両方を保持
+        tone1 = analyze1.get("tone", "")
+        tone2 = analyze2.get("tone", "")
+        combined_tone = f"{tone1}と{tone2}の口調を併せ持つ、多様な表現力のある話し方"
+
+        # 口癖も両方を保持
+        mannerism1 = analyze1.get("mannerism", "")
+        mannerism2 = analyze2.get("mannerism", "")
+        combined_mannerism = (
+            f"{mannerism1}と{mannerism2}の口癖を織り交ぜた、個性的な話し方"
+        )
+
+        # 関係性の間を取る
+        relation1 = analyze1.get("relation", "")
+        relation2 = analyze2.get("relation", "")
+        combined_relation = f"{relation1}と{relation2}の関係性を理解し、{user_name}さんとの適切な距離感を保てる存在"
+
+        return {
+            "character": combined_character,
+            "tone": combined_tone,
+            "mannerism": combined_mannerism,
+            "relation": combined_relation,
+            "original_analysis1": analyze1,
+            "original_analysis2": analyze2,
+        }
+    except Exception as e:
+        print(f"Beフレキャラクター生成エラー: {e}")
+        return {
+            "character": "キャラクター生成に失敗しました",
+            "tone": "",
+            "mannerism": "",
+            "relation": "",
+            "original_analysis1": analyze1,
+            "original_analysis2": analyze2,
+        }
+
+
 def get_greeting():
     """今の時間帯に応じた日本語挨拶を返す"""
     now = datetime.now().hour
@@ -178,18 +260,26 @@ def analyze_with_openai(msglist, speaker, other):
         )
 
         prompt = f"""
-次の会話主「{speaker}」の直近10発言です。
----
+以下の会話データから「{speaker}」さんを分析してください。
+
+【会話データ】
 {chr(10).join(msglist)}
----
-この「{speaker}」の
-1. 性格
-2. 口調
-3. よく使う口癖（あれば）
-4. 相手「{other}」との関係性
-5. 最近の会話内容の要約（2〜3文）
-を日本語でわかりやすくまとめて。JSON形式で：
-{{"character": ..., "tone":..., "mannerism":..., "relation":..., "summary":...}}
+
+【分析項目】
+1. 性格：話し方や内容から読み取れる性格的特徴
+2. 口調：敬語・タメ口・方言・語尾の特徴など
+3. 口癖：よく使う表現や言葉のクセ
+4. 関係性：相手「{other}」さんとの関係性（友達・家族・恋人・同僚など）
+5. 要約：最近の会話で話題になっている内容（2〜3文で簡潔に）
+
+【出力形式】
+以下のJSON形式で出力してください：
+{{"character": "性格の分析結果", "tone": "口調の特徴", "mannerism": "口癖やよく使う表現", "relation": "関係性の分析", "summary": "会話内容の要約"}}
+
+【注意】
+- 分析は会話データに基づいて客観的に行ってください
+- 推測ではなく、実際の発言内容から読み取れる情報のみを記載してください
+- 日本語で自然な文章で表現してください
 """
         res = local_client.chat.completions.create(
             model="gpt-4o-mini",
@@ -208,11 +298,12 @@ def analyze_with_openai(msglist, speaker, other):
             out = None
         if not out:
             out = {
-                "character": "AI応答失敗",
+                "character": "AI応答の解析に失敗しました",
                 "tone": "",
                 "mannerism": "",
                 "relation": "",
-                "summary": fin,
+                "summary": "分析結果の取得に失敗しました",
+                "error": "JSON解析エラー",
             }
         return out
     except Exception as e:
@@ -292,7 +383,11 @@ def analyze():
 
         set1 = set(names1)
         set2 = set(names2)
-        user_candidates = list(set1 & set2)
+        user_candidates = [
+            u
+            for u in list(set1 & set2)
+            if not u.isdigit() and not (len(u) > 1 and u.isnumeric())
+        ]
         user_name = user_candidates[0] if user_candidates else ""
         if a_name == user_name:
             a_name = (
@@ -313,13 +408,15 @@ def analyze():
                 return msgs
             lines = txt.splitlines()
             for line in lines[::-1]:
-                if speaker in line and not any(
+                if "\t" not in line:
+                    continue
+                name, msg = line.split("\t", 1)
+                # ここをトリム後の一致に変更
+                if name.strip() == speaker.strip() and not any(
                     x in line
                     for x in ["☎", "[スタンプ]", "[写真]", "[ファイル]", "[動画]"]
                 ):
-                    m = re.search(r"\t" + re.escape(speaker) + r"\t(.+)", line)
-                    if m:
-                        msgs.append(m.group(1))
+                    msgs.append(msg)
                 if len(msgs) >= 10:
                     break
             return msgs[::-1]
@@ -334,11 +431,50 @@ def analyze():
         analyze2 = analyze_with_openai(
             latest_msgs_b, b_name or "二人目", user_name or "ユーザー"
         )
+
+        # 5) 分析結果をデータベースに保存
+        if user_name:
+            save_analysis_result(user_name, a_name or "一人目", analyze1)
+            save_analysis_result(user_name, b_name or "二人目", analyze2)
     else:
         user_candidates = []
         analyze1 = analyze2 = dict(
             character="", tone="", mannerism="", relation="", summary=""
         )
+
+    # 2人め発話主の自動再推定（直近10発話が空なら多頻度話者でリトライ）
+    from collections import Counter
+
+    if b_name and not latest_msgs_b:
+        # 一度も抽出できなかった場合のみ再推定
+        re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+        candidates = re_name.findall("\n".join(txt2.splitlines()[:150]))
+        # ユーザーネーム（共通名）は除外
+        filtered = [
+            n
+            for n in candidates
+            if n != user_name and not n.isdigit() and not (len(n) > 1 and n.isnumeric())
+        ]
+        most = Counter(filtered).most_common(1)
+        if most:
+            b_name = most[0][0]
+            latest_msgs_b = speaker_msgs(txt2, b_name)
+
+    def extract_speaker_candidates(txt):
+        import re
+        from collections import Counter
+
+        re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]{1,20})\t")
+        names = re_name.findall(txt)
+        # 数字単体・すでにユーザ名として推定されたもの・空を除外
+        freq = Counter([n for n in names if n and not n.isdigit()])
+        return freq.most_common()
+
+    if txt1 and txt2:
+        candidates_a = extract_speaker_candidates(txt1)
+        candidates_b = extract_speaker_candidates(txt2)
+    else:
+        candidates_a = candidates_b = []
 
     return render_template(
         "dashboard/analyze_result.html",
@@ -350,7 +486,87 @@ def analyze():
         analyze2=analyze2,
         msgs_a=latest_msgs_a,
         msgs_b=latest_msgs_b,
+        candidates_a=candidates_a,
+        candidates_b=candidates_b,
+        len_msgs_a=len(latest_msgs_a),
+        len_msgs_b=len(latest_msgs_b),
     )
+
+
+@app.route("/clear_chat_data", methods=["POST"])
+def clear_chat_data():
+    """発話記録を削除してダッシュボードに戻る"""
+    # セッションからチャットデータを削除
+    session.pop("txt1", None)
+    session.pop("txt2", None)
+    session.pop("file1_name", None)
+    session.pop("file2_name", None)
+
+    flash("発話記録を削除しました", "success")
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/betheone_character")
+def betheone_character():
+    """Beフレキャラクター生成画面"""
+    # セッションから分析結果を取得
+    user_name = session.get("user_name", "ユーザー")
+
+    # 最新の分析結果をデータベースから取得
+    try:
+        latest_analysis1 = (
+            AnalysisResult.select()
+            .where(AnalysisResult.user_id == user_name)
+            .order_by(AnalysisResult.created_at.desc())
+            .limit(1)
+            .first()
+        )
+
+        latest_analysis2 = (
+            AnalysisResult.select()
+            .where(AnalysisResult.user_id == user_name)
+            .order_by(AnalysisResult.created_at.desc())
+            .offset(1)
+            .limit(1)
+            .first()
+        )
+
+        if latest_analysis1 and latest_analysis2:
+            # 分析結果を辞書形式に変換
+            analyze1 = {
+                "character": latest_analysis1.character,
+                "tone": latest_analysis1.tone,
+                "mannerism": latest_analysis1.mannerism,
+                "relation": latest_analysis1.relation,
+                "summary": latest_analysis1.summary,
+                "error": latest_analysis1.error_message,
+            }
+
+            analyze2 = {
+                "character": latest_analysis2.character,
+                "tone": latest_analysis2.tone,
+                "mannerism": latest_analysis2.mannerism,
+                "relation": latest_analysis2.relation,
+                "summary": latest_analysis2.summary,
+                "error": latest_analysis2.error_message,
+            }
+
+            # Beフレキャラクターを生成
+            betheone_data = create_betheone_character(analyze1, analyze2, user_name)
+
+            return render_template(
+                "dashboard/betheone_character.html",
+                betheone_data=betheone_data,
+                user_name=user_name,
+            )
+        else:
+            flash("分析結果が見つかりません。まず分析を実行してください。", "error")
+            return redirect(url_for("chat"))
+
+    except Exception as e:
+        print(f"Beフレキャラクター取得エラー: {e}")
+        flash("Beフレキャラクターの生成に失敗しました。", "error")
+        return redirect(url_for("dashboard"))
 
 
 if __name__ == "__main__":

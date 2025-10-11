@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Beフレキャラクター</title>
+    <style>
+        body {
+            background: #f5ffe9;
+            font-family: "Yu Gothic", YuGothic, sans-serif;
+            margin: 0;
+            color: #466900;
+        }
+
+        .main {
+            max-width: 900px;
+            margin: 50px auto;
+            background: #fcffe9;
+            border-radius: 24px;
+            box-shadow: 0 4px 18px #d6e7ab4e;
+            padding: 32px 28px 38px 28px;
+        }
+
+        h1 {
+            color: #74ad1c;
+            margin-top: 0;
+            font-size: 2.2rem;
+            text-align: center;
+            letter-spacing: 0.1em;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #8ca13c;
+            font-size: 1.1rem;
+            margin-bottom: 30px;
+        }
+
+        .character-card {
+            background: linear-gradient(135deg, #e8ffc2, #f8ffd7);
+            border: 3px solid #bedd60;
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 6px 20px #d3eab680;
+        }
+
+        .character-title {
+            font-size: 1.8rem;
+            color: #41660c;
+            text-align: center;
+            margin-bottom: 25px;
+            font-weight: bold;
+        }
+
+        .analysis-table {
+            width: 100%;
+            background: #fff;
+            border-collapse: separate;
+            border-spacing: 0;
+            border-radius: 12px;
+            box-shadow: 0 3px 15px #d3eab680;
+            margin-bottom: 20px;
+            font-size: 1.05rem;
+        }
+
+        .analysis-table th,
+        .analysis-table td {
+            border-bottom: 2px solid #c5e79b44;
+            padding: 18px 20px;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .analysis-table th {
+            background: #e8ffc2;
+            color: #41660c;
+            width: 20%;
+            font-weight: bold;
+            border-radius: 12px 0 0 0;
+        }
+
+        .analysis-table td {
+            background: #fff;
+            color: #3b5021;
+            line-height: 1.6;
+        }
+
+        .analysis-table tr:last-child th,
+        .analysis-table tr:last-child td {
+            border-bottom: none;
+            border-radius: 0 0 12px 12px;
+        }
+
+        .original-analysis {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .original-card {
+            background: #fafede;
+            border: 2px solid #d5ffba;
+            border-radius: 15px;
+            padding: 20px;
+        }
+
+        .original-title {
+            font-size: 1.3rem;
+            color: #79b626;
+            margin-bottom: 15px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .original-item {
+            margin-bottom: 12px;
+            padding: 8px 12px;
+            background: #fff;
+            border-radius: 8px;
+            border-left: 4px solid #bedd60;
+        }
+
+        .original-label {
+            font-weight: bold;
+            color: #41660c;
+            font-size: 0.9rem;
+            margin-bottom: 4px;
+        }
+
+        .original-content {
+            color: #3b5021;
+            font-size: 0.95rem;
+            line-height: 1.4;
+        }
+
+        .back-button {
+            text-align: center;
+            margin-top: 30px;
+        }
+
+        .back-button a {
+            display: inline-block;
+            background: #74ad1c;
+            color: white;
+            text-decoration: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(116, 173, 28, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .back-button a:hover {
+            background: #5d8a15;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(116, 173, 28, 0.4);
+        }
+
+        @media screen and (max-width: 700px) {
+            .main {
+                margin: 0;
+                border-radius: 0;
+                box-shadow: none;
+                padding: 20px 15px;
+            }
+
+            .original-analysis {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="main">
+        <h1>🤖 Beフレキャラクター</h1>
+        <div class="subtitle">{{ user_name }}さん専用のAIフレンドが完成しました！</div>
+
+        <div class="character-card">
+            <div class="character-title">✨ あなたのBeフレの特徴</div>
+
+            <table class="analysis-table">
+                <tr>
+                    <th>性格</th>
+                    <td>{{ betheone_data.character }}</td>
+                </tr>
+                <tr>
+                    <th>口調</th>
+                    <td>{{ betheone_data.tone }}</td>
+                </tr>
+                <tr>
+                    <th>口癖</th>
+                    <td>{{ betheone_data.mannerism }}</td>
+                </tr>
+                <tr>
+                    <th>関係性</th>
+                    <td>{{ betheone_data.relation }}</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="original-analysis">
+            <div class="original-card">
+                <div class="original-title">👤 1人目の分析結果</div>
+                <div class="original-item">
+                    <div class="original-label">性格</div>
+                    <div class="original-content">{{ betheone_data.original_analysis1.character or '（未解析）' }}</div>
+                </div>
+                <div class="original-item">
+                    <div class="original-label">口調</div>
+                    <div class="original-content">{{ betheone_data.original_analysis1.tone or '（未解析）' }}</div>
+                </div>
+                <div class="original-item">
+                    <div class="original-label">口癖</div>
+                    <div class="original-content">{{ betheone_data.original_analysis1.mannerism or '（未解析）' }}</div>
+                </div>
+                <div class="original-item">
+                    <div class="original-label">関係性</div>
+                    <div class="original-content">{{ betheone_data.original_analysis1.relation or '（未解析）' }}</div>
+                </div>
+            </div>
+
+            <div class="original-card">
+                <div class="original-title">👤 2人目の分析結果</div>
+                <div class="original-item">
+                    <div class="original-label">性格</div>
+                    <div class="original-content">{{ betheone_data.original_analysis2.character or '（未解析）' }}</div>
+                </div>
+                <div class="original-item">
+                    <div class="original-label">口調</div>
+                    <div class="original-content">{{ betheone_data.original_analysis2.tone or '（未解析）' }}</div>
+                </div>
+                <div class="original-item">
+                    <div class="original-label">口癖</div>
+                    <div class="original-content">{{ betheone_data.original_analysis2.mannerism or '（未解析）' }}</div>
+                </div>
+                <div class="original-item">
+                    <div class="original-label">関係性</div>
+                    <div class="original-content">{{ betheone_data.original_analysis2.relation or '（未解析）' }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="back-button">
+            <a href="{{ url_for('dashboard') }}">ダッシュボードに戻る</a>
+        </div>
+    </div>
+</body>
+
+</html>
