@@ -104,7 +104,7 @@ def save_befriend(user_name, betheone_data):
     """Beフレキャラクターをデータベースに保存"""
     try:
         # 既存のBeフレデータがあれば削除（ユーザーごとに1つのみ）
-        Befriend.delete().where(Befriend.user_id == session["user_id"] ).execute()
+        Befriend.delete().where(Befriend.user_id == session["user_id"]).execute()
 
         # 新しいBeフレデータを保存
         Befriend.create(
@@ -1553,7 +1553,9 @@ def betheone_character():
 
         if befriend_data:
             # Befriend テーブルにデータがある場合はそれを使用
-            print(f"Debug: Befriendテーブルからデータを取得 - user_id: {session["user_id"]}")
+            print(
+                f"Debug: Befriendテーブルからデータを取得 - user_id: {session["user_id"]}"
+            )
 
             # 元の分析結果も取得（表示用）
             latest_analysis1 = (
@@ -1707,72 +1709,95 @@ def betheone_character():
 @app.route("/betheone_talk")
 def betheone_talk():
     """Beフレとのチャット画面"""
+    # ログインチェック
+    if "user_id" not in session:
+        flash("ログインが必要です", "error")
+        return redirect(url_for("login"))
+
     user_name = session.get("user_name", "ユーザー")
 
     # 最新のBeフレキャラクター情報を取得
     try:
-        latest_analysis1 = (
-            AnalysisResult.select()
-            .where(AnalysisResult.user_id == user_name)
-            .order_by(AnalysisResult.created_at.desc())
-            .limit(1)
+        # まず Befriend テーブルから保存されたBeフレデータを取得
+        befriend_data = (
+            Befriend.select()
+            .where(Befriend.user_id == session["user_id"])
+            .order_by(Befriend.created_at.desc())
             .first()
         )
 
-        latest_analysis2 = (
-            AnalysisResult.select()
-            .where(AnalysisResult.user_id == user_name)
-            .order_by(AnalysisResult.created_at.desc())
-            .offset(1)
-            .limit(1)
-            .first()
-        )
-
-        if latest_analysis1 and latest_analysis2:
-            # 分析結果を辞書形式に変換
-            analyze1 = {
-                "character": latest_analysis1.character,
-                "tone": latest_analysis1.tone,
-                "mannerism": latest_analysis1.mannerism,
-                "relation": latest_analysis1.relation,
-                "summary": latest_analysis1.summary,
-                "error": latest_analysis1.error_message,
+        if befriend_data:
+            # Befriend テーブルにデータがある場合はそれを使用
+            betheone_data = {
+                "character": befriend_data.character,
+                "tone": befriend_data.tone,
+                "mannerism": befriend_data.mannerism,
+                "relation": befriend_data.relation,
             }
-
-            analyze2 = {
-                "character": latest_analysis2.character,
-                "tone": latest_analysis2.tone,
-                "mannerism": latest_analysis2.mannerism,
-                "relation": latest_analysis2.relation,
-                "summary": latest_analysis2.summary,
-                "error": latest_analysis2.error_message,
-            }
-
-            # Beフレキャラクターを生成
-            betheone_data = create_betheone_character(analyze1, analyze2, user_name)
         else:
-            # デフォルトキャラクター
-            default_analyze1 = {
-                "character": "明るく親しみやすい性格",
-                "tone": "丁寧で温かい口調",
-                "mannerism": "「〜ですね」「〜ですよ」をよく使う",
-                "relation": "親しみやすい友人関係",
-                "summary": "楽しい会話を心がけています",
-                "error": "",
-            }
-
-            default_analyze2 = {
-                "character": "優しく思いやりのある性格",
-                "tone": "穏やかで落ち着いた口調",
-                "mannerism": "「〜だと思います」「〜かもしれません」をよく使う",
-                "relation": "信頼できる友人関係",
-                "summary": "相手の気持ちを大切にした会話をします",
-                "error": "",
-            }
-
-            betheone_data = create_betheone_character(
-                default_analyze1, default_analyze2, user_name
+            # Befriend テーブルにデータがない場合は、AnalysisResult から生成
+            latest_analysis1 = (
+                AnalysisResult.select()
+                .where(AnalysisResult.user_id == user_name)
+                .order_by(AnalysisResult.created_at.desc())
+                .limit(1)
+                .first()
             )
+
+            latest_analysis2 = (
+                AnalysisResult.select()
+                .where(AnalysisResult.user_id == user_name)
+                .order_by(AnalysisResult.created_at.desc())
+                .offset(1)
+                .limit(1)
+                .first()
+            )
+
+            if latest_analysis1 and latest_analysis2:
+                # 分析結果を辞書形式に変換
+                analyze1 = {
+                    "character": latest_analysis1.character,
+                    "tone": latest_analysis1.tone,
+                    "mannerism": latest_analysis1.mannerism,
+                    "relation": latest_analysis1.relation,
+                    "summary": latest_analysis1.summary,
+                    "error": latest_analysis1.error_message,
+                }
+
+                analyze2 = {
+                    "character": latest_analysis2.character,
+                    "tone": latest_analysis2.tone,
+                    "mannerism": latest_analysis2.mannerism,
+                    "relation": latest_analysis2.relation,
+                    "summary": latest_analysis2.summary,
+                    "error": latest_analysis2.error_message,
+                }
+
+                # Beフレキャラクターを生成
+                betheone_data = create_betheone_character(analyze1, analyze2, user_name)
+            else:
+                # デフォルトキャラクター
+                default_analyze1 = {
+                    "character": "明るく親しみやすい性格",
+                    "tone": "丁寧で温かい口調",
+                    "mannerism": "「〜ですね」「〜ですよ」をよく使う",
+                    "relation": "親しみやすい友人関係",
+                    "summary": "楽しい会話を心がけています",
+                    "error": "",
+                }
+
+                default_analyze2 = {
+                    "character": "優しく思いやりのある性格",
+                    "tone": "穏やかで落ち着いた口調",
+                    "mannerism": "「〜だと思います」「〜かもしれません」をよく使う",
+                    "relation": "信頼できる友人関係",
+                    "summary": "相手の気持ちを大切にした会話をします",
+                    "error": "",
+                }
+
+                betheone_data = create_betheone_character(
+                    default_analyze1, default_analyze2, user_name
+                )
 
         return render_template(
             "dashboard/betheone_talk.html",
@@ -1784,6 +1809,167 @@ def betheone_talk():
         print(f"Beフレトーク取得エラー: {e}")
         flash("Beフレトークの生成に失敗しました。", "error")
         return redirect(url_for("dashboard"))
+
+
+@app.route("/chat_with_betheone", methods=["POST"])
+def chat_with_betheone():
+    """BeフレとのチャットAPIエンドポイント"""
+    try:
+        # ログインチェック
+        if "user_id" not in session:
+            return jsonify({"success": False, "error": "ログインが必要です"})
+
+        # リクエストデータを取得
+        data = request.get_json()
+        user_message = data.get("message", "").strip()
+        chat_history = data.get("history", [])
+
+        if not user_message:
+            return jsonify({"success": False, "error": "メッセージが空です"})
+
+        user_name = session.get("user_name", "ユーザー")
+
+        # Beフレキャラクター情報を取得
+        befriend_data = (
+            Befriend.select()
+            .where(Befriend.user_id == session["user_id"])
+            .order_by(Befriend.created_at.desc())
+            .first()
+        )
+
+        if befriend_data:
+            character = befriend_data.character
+            tone = befriend_data.tone
+            mannerism = befriend_data.mannerism
+            relation = befriend_data.relation
+        else:
+            # Befriend テーブルにデータがない場合は、AnalysisResult から生成
+            latest_analysis1 = (
+                AnalysisResult.select()
+                .where(AnalysisResult.user_id == user_name)
+                .order_by(AnalysisResult.created_at.desc())
+                .limit(1)
+                .first()
+            )
+
+            latest_analysis2 = (
+                AnalysisResult.select()
+                .where(AnalysisResult.user_id == user_name)
+                .order_by(AnalysisResult.created_at.desc())
+                .offset(1)
+                .limit(1)
+                .first()
+            )
+
+            if latest_analysis1 and latest_analysis2:
+                analyze1 = {
+                    "character": latest_analysis1.character,
+                    "tone": latest_analysis1.tone,
+                    "mannerism": latest_analysis1.mannerism,
+                    "relation": latest_analysis1.relation,
+                }
+
+                analyze2 = {
+                    "character": latest_analysis2.character,
+                    "tone": latest_analysis2.tone,
+                    "mannerism": latest_analysis2.mannerism,
+                    "relation": latest_analysis2.relation,
+                }
+
+                betheone_data = create_betheone_character(analyze1, analyze2, user_name)
+                character = betheone_data.get("character", "")
+                tone = betheone_data.get("tone", "")
+                mannerism = betheone_data.get("mannerism", "")
+                relation = betheone_data.get("relation", "")
+            else:
+                # デフォルトキャラクター
+                character = "明るく親しみやすい性格と優しく思いやりのある性格を併せ持つ"
+                tone = "丁寧で温かい口調と穏やかで落ち着いた口調"
+                mannerism = "「〜ですね」「〜ですよ」「〜だと思います」をよく使う"
+                relation = f"{user_name}さんとは親しみやすく信頼できる友人関係"
+
+        # OpenAI APIを使用してBeフレの応答を生成
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            return jsonify(
+                {"success": False, "error": "APIキーが未設定です (OPENAI_API_KEY)"}
+            )
+
+        base_url = os.getenv("OPENAI_BASE_URL")
+        local_client = (
+            OpenAI(api_key=api_key, base_url=base_url)
+            if base_url
+            else OpenAI(api_key=api_key)
+        )
+
+        # システムプロンプトを構築
+        system_prompt = f"""あなたは「Beフレ」という名前のAIキャラクターです。
+以下の特徴を持っています：
+
+【性格】
+{character}
+
+【口調】
+{tone}
+
+【口癖】
+{mannerism}
+
+【{user_name}さんとの関係性】
+{relation}
+
+【重要な指示】
+- 必ずこれらの特徴を守って会話してください
+- {user_name}さんの友人として、親しみやすく自然な会話を心がけてください
+- 口調と口癖を適切に使い分けて、キャラクターの個性を表現してください
+- 長すぎず、適度な長さで返答してください（2-4文程度）
+- 絵文字を適度に使って、親しみやすい雰囲気を作ってください
+"""
+
+        # 会話履歴を構築（最新10件まで）
+        messages = [{"role": "system", "content": system_prompt}]
+
+        # 過去の会話履歴を追加（最新10件まで）
+        for msg in chat_history[-10:]:
+            if msg.get("sender") == "user":
+                messages.append({"role": "user", "content": msg.get("text", "")})
+            elif msg.get("sender") == "betheone":
+                messages.append({"role": "assistant", "content": msg.get("text", "")})
+
+        # 現在のユーザーメッセージを追加
+        messages.append({"role": "user", "content": user_message})
+
+        # モデルの選択
+        model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
+        # モデルに応じてパラメータを設定
+        api_params = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": 300,  # 応答の長さを制限
+        }
+
+        # o3以外のモデルの場合はtemperatureを設定
+        if not model.startswith("o"):
+            api_params["temperature"] = 0.8  # やや高めの温度で個性を出す
+
+        print(f"Debug: チャットAPI呼び出し - モデル: {model}")
+        print(f"Debug: システムプロンプト: {system_prompt[:100]}...")
+
+        # OpenAI APIを呼び出し
+        response = local_client.chat.completions.create(**api_params)
+        betheone_reply = response.choices[0].message.content
+
+        print(f"Debug: Beフレの応答: {betheone_reply}")
+
+        return jsonify({"success": True, "reply": betheone_reply})
+
+    except Exception as e:
+        print(f"チャットエラー: {e}")
+        import traceback
+
+        traceback.print_exc()
+        return jsonify({"success": False, "error": f"エラーが発生しました: {str(e)}"})
 
 
 @app.route("/delete_all_data", methods=["POST"])
@@ -1805,7 +1991,14 @@ def delete_all_data():
 
         print(f"Debug: 削除された分析結果レコード数 = {deleted_analysis_count}")
 
-        # 2. セッションからチャット関連データを削除（user_nameは保持）
+        # 2. befriendテーブルから該当ユーザーのデータを削除
+        deleted_befriend_count = (
+            Befriend.delete().where(Befriend.user_id == session["user_id"]).execute()
+        )
+
+        print(f"Debug: 削除されたBeフレレコード数 = {deleted_befriend_count}")
+
+        # 3. セッションからチャット関連データを削除（user_nameは保持）
         session.pop("txt1", None)
         session.pop("txt2", None)
         session.pop("file1_name", None)
@@ -1818,7 +2011,7 @@ def delete_all_data():
         return jsonify(
             {
                 "success": True,
-                "message": f"データを削除しました（分析結果: {deleted_analysis_count}件）",
+                "message": f"データを削除しました（分析結果: {deleted_analysis_count}件、Beフレ: {deleted_befriend_count}件）",
             }
         )
 

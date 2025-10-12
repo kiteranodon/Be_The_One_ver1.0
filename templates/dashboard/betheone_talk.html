@@ -235,12 +235,10 @@
                 何でもお話ししてください 😊
             </div>
 
-            <!-- サンプルメッセージ -->
-            <div class="message betheone">
+            <!-- 初回挨拶メッセージ -->
+            <div class="message betheone" id="initial-greeting">
                 <div class="message-label">Beフレ</div>
-                こんにちは、{{ user_name }}さん！<br>
-                今日はどんなお話をしましょうか？<br>
-                何でも聞いてくださいね 😊
+                <span style="opacity: 0.6;">準備中...</span>
             </div>
         </div>
 
@@ -251,31 +249,73 @@
     </div>
 
     <script>
-        function sendMessage() {
+        // 会話履歴を保持する配列
+        let chatHistory = [];
+
+        async function sendMessage() {
             const input = document.getElementById('messageInput');
             const message = input.value.trim();
 
             if (message === '') return;
 
+            // 送信ボタンを一時的に無効化
+            const sendButton = document.querySelector('.send-button');
+            const originalButtonText = sendButton.textContent;
+            sendButton.textContent = '送信中...';
+            sendButton.disabled = true;
+
             // ユーザーメッセージを表示
             addMessage('user', message);
             input.value = '';
 
-            // Beフレの応答をシミュレート（実際の実装ではAPIを呼び出し）
-            setTimeout(() => {
-                const responses = [
-                    "そうなんですね！とても興味深いお話ですね 😊",
-                    "{{ user_name }}さんの気持ち、よく分かります！",
-                    "なるほど、そういう考え方もあるんですね！",
-                    "とても素敵な考えだと思います！",
-                    "私も同じように感じることがあります 😊",
-                    "{{ user_name }}さんとお話しできて嬉しいです！",
-                    "もっと詳しく聞かせてください！",
-                    "とても勉強になります！ありがとうございます 😊"
-                ];
-                const randomResponse = responses[Math.floor(Math.random() * responses.length)];
-                addMessage('betheone', randomResponse);
-            }, 1000);
+            // 会話履歴に追加
+            chatHistory.push({ sender: 'user', text: message });
+
+            // 「入力中...」インジケータを表示
+            const typingIndicator = addTypingIndicator();
+
+            try {
+                // APIを呼び出してBeフレの応答を取得
+                const response = await fetch('/chat_with_betheone', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        history: chatHistory
+                    })
+                });
+
+                const data = await response.json();
+
+                // 入力中インジケータを削除
+                if (typingIndicator) {
+                    typingIndicator.remove();
+                }
+
+                if (data.success) {
+                    // Beフレの応答を表示
+                    addMessage('betheone', data.reply);
+                    // 会話履歴に追加
+                    chatHistory.push({ sender: 'betheone', text: data.reply });
+                } else {
+                    // エラーメッセージを表示
+                    addMessage('betheone', `エラー: ${data.error || '応答の取得に失敗しました'}`);
+                }
+            } catch (error) {
+                // 入力中インジケータを削除
+                if (typingIndicator) {
+                    typingIndicator.remove();
+                }
+                console.error('Error:', error);
+                addMessage('betheone', 'ごめんなさい、エラーが発生しました 😢 もう一度試してみてください。');
+            } finally {
+                // 送信ボタンを再度有効化
+                sendButton.textContent = originalButtonText;
+                sendButton.disabled = false;
+                input.focus();
+            }
         }
 
         function addMessage(sender, text) {
@@ -284,19 +324,86 @@
             messageDiv.className = `message ${sender}`;
 
             const label = sender === 'user' ? '{{ user_name }}さん' : 'Beフレ';
+
+            // HTMLエスケープして安全にテキストを表示
+            const escapedText = text.replace(/\n/g, '<br>');
+
             messageDiv.innerHTML = `
                 <div class="message-label">${label}</div>
-                ${text}
+                ${escapedText}
             `;
 
             chatMessages.appendChild(messageDiv);
             chatMessages.scrollTop = chatMessages.scrollHeight;
         }
 
+        function addTypingIndicator() {
+            const chatMessages = document.getElementById('chatMessages');
+            const typingDiv = document.createElement('div');
+            typingDiv.className = 'message betheone';
+            typingDiv.id = 'typing-indicator';
+            typingDiv.innerHTML = `
+                <div class="message-label">Beフレ</div>
+                <span style="opacity: 0.6;">入力中...</span>
+            `;
+            chatMessages.appendChild(typingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return typingDiv;
+        }
+
         // Enterキーで送信
         document.getElementById('messageInput').addEventListener('keypress', function (e) {
             if (e.key === 'Enter') {
                 sendMessage();
+            }
+        });
+
+        // ページ読み込み時に初回挨拶を取得
+        window.addEventListener('DOMContentLoaded', async function () {
+            try {
+                const response = await fetch('/chat_with_betheone', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        message: '初めまして！',
+                        history: []
+                    })
+                });
+
+                const data = await response.json();
+                const greetingElement = document.getElementById('initial-greeting');
+
+                if (data.success && greetingElement) {
+                    const escapedText = data.reply.replace(/\n/g, '<br>');
+                    greetingElement.innerHTML = `
+                        <div class="message-label">Beフレ</div>
+                        ${escapedText}
+                    `;
+                    // 会話履歴に追加
+                    chatHistory.push({ sender: 'user', text: '初めまして！' });
+                    chatHistory.push({ sender: 'betheone', text: data.reply });
+                } else if (greetingElement) {
+                    // フォールバック
+                    greetingElement.innerHTML = `
+                        <div class="message-label">Beフレ</div>
+                        こんにちは、{{ user_name }}さん！<br>
+                        今日はどんなお話をしましょうか？<br>
+                        何でも聞いてくださいね 😊
+                    `;
+                }
+            } catch (error) {
+                console.error('初回挨拶の取得エラー:', error);
+                const greetingElement = document.getElementById('initial-greeting');
+                if (greetingElement) {
+                    greetingElement.innerHTML = `
+                        <div class="message-label">Beフレ</div>
+                        こんにちは、{{ user_name }}さん！<br>
+                        今日はどんなお話をしましょうか？<br>
+                        何でも聞いてくださいね 😊
+                    `;
+                }
             }
         });
 
