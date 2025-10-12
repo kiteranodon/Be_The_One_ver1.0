@@ -761,7 +761,7 @@ def analyze():
             base = re.sub(r"\[LINE\] ", "", base)
             base = re.sub(r"とのトーク.*", "", base)
             base = re.sub(r"\..*$", "", base)
-            base = base.replace(" ", "").replace("　", "")
+            # base = base.replace(" ", "").replace("　", "")
             return base.strip()
 
         a_name = guess_name_from_filename(file1_filename)
@@ -854,18 +854,67 @@ def analyze():
         print(f"Debug: 共通話者候補: {user_candidates}")
         print(f"Debug: 推定ユーザー名: '{user_name}'")
 
+        # 名前の正規化関数（スペース、全角半角を削除）
+        def normalize_name(name):
+            if not name:
+                return ""
+            return name.replace(" ", "").replace("　", "").strip()
+
+        # ファイル1から会話相手を選択
         if a_name == user_name:
-            a_name = (
-                (set(names1) - set([user_name])).pop()
-                if (set(names1) - set([user_name]))
-                else a_name
-            )
+            # user_name以外の話者を取得
+            candidates1 = [n for n in set(names1) if n != user_name]
+            if candidates1:
+                a_name = candidates1[0]
+            print(f"Debug: ファイル1からa_nameを選択: '{a_name}'")
+
+        # ファイル2から会話相手を選択（a_nameと重複しないように）
         if b_name == user_name:
-            b_name = (
-                (set(names2) - set([user_name])).pop()
-                if (set(names2) - set([user_name]))
-                else b_name
+            # user_nameとa_nameを除外（正規化して比較）
+            candidates2 = [
+                n
+                for n in set(names2)
+                if n != user_name and normalize_name(n) != normalize_name(a_name)
+            ]
+            if candidates2:
+                b_name = candidates2[0]
+            else:
+                # a_nameと重複しても仕方ない場合
+                candidates2_fallback = [n for n in set(names2) if n != user_name]
+                if candidates2_fallback:
+                    b_name = candidates2_fallback[0]
+            print(f"Debug: ファイル2からb_nameを選択: '{b_name}'")
+
+        # 最終チェック: a_nameとb_nameが同じ場合の対処
+        if normalize_name(a_name) == normalize_name(b_name):
+            print(
+                f"Warning: a_nameとb_nameが同一人物 - "
+                f"a_name: '{a_name}', b_name: '{b_name}'"
             )
+            # ファイル1から別の話者を探す
+            other_speakers_1 = [
+                n
+                for n in set(names1)
+                if normalize_name(n) != normalize_name(b_name) and n != user_name
+            ]
+            # ファイル2から別の話者を探す
+            other_speakers_2 = [
+                n
+                for n in set(names2)
+                if normalize_name(n) != normalize_name(a_name) and n != user_name
+            ]
+
+            if other_speakers_1:
+                a_name = other_speakers_1[0]
+                print(f"Debug: a_nameを変更: '{a_name}'")
+            elif other_speakers_2:
+                b_name = other_speakers_2[0]
+                print(f"Debug: b_nameを変更: '{b_name}'")
+            else:
+                print(
+                    "Warning: 異なる話者が見つかりませんでした。"
+                    "同じ人物のデータが重複保存される可能性があります。"
+                )
 
         print(f"Debug: 最終推定 - a_name: '{a_name}', b_name: '{b_name}'")
 
@@ -1050,10 +1099,14 @@ def analyze():
             user_name = session_user
             print(f"Debug: セッションからユーザー名を取得: {user_name}")
 
+        # 保存フラグ（再推定時の重複保存を防ぐ）
+        saved_to_db = False
+
         if user_name:
             print("Debug: 分析結果をデータベースに保存中...")
             save_analysis_result(user_name, a_name or "一人目", analyze1)
             save_analysis_result(user_name, b_name or "二人目", analyze2)
+            saved_to_db = True
             print("Debug: 分析結果の保存完了")
         else:
             print("Debug: user_nameが空のため保存をスキップ")
@@ -1062,10 +1115,109 @@ def analyze():
         analyze1 = analyze2 = dict(
             character="", tone="", mannerism="", relation="", summary=""
         )
+        saved_to_db = False
 
-    # 2人め発話主の自動再推定（直近10発話が空なら多頻度話者でリトライ）
+    # 1人め発話主の自動再推定（直近10発話が空なら多頻度話者でリトライ）
     from collections import Counter
 
+    if a_name and not latest_msgs_a:
+        # 一度も抽出できなかった場合のみ再推定
+        print(
+            f"Debug: 1人目の発話が0件のため再推定を開始 - " f"現在のa_name: '{a_name}'"
+        )
+
+        # 形式に応じて話者名抽出
+        if detected_format1 == "line_format":
+            # LINE形式: 時時:分分\t話者\t会話本文
+            re_name = re.compile(r"^\d{1,2}:\d{2}\t([^\t]+)\t", re.MULTILINE)
+            candidates = re_name.findall(txt1)
+        else:
+            # 従来の形式
+            re_name = re.compile(r"\t?([\wぁ-んァ-ヶ一-龠A-Za-z0-9]+)\t")
+            candidates = re_name.findall("\n".join(txt1.splitlines()[:150]))
+
+        print(f"Debug: 抽出された候補: {candidates[:20]}")
+
+        # ユーザーネーム（共通名）は除外
+        filtered = [
+            n
+            for n in candidates
+            if n != user_name and not n.isdigit() and not (len(n) > 1 and n.isnumeric())
+        ]
+
+        print(f"Debug: フィルタ後の候補: {filtered[:20]}")
+
+        # 最頻出話者を取得
+        most = Counter(filtered).most_common(2)
+        if most:
+            new_a_name = most[0][0]
+            print(f"Debug: 最頻出話者: '{new_a_name}' " f"(出現回数: {most[0][1]})")
+
+            # normalize関数を定義
+            def normalize_name(name):
+                if not name:
+                    return ""
+                return name.replace(" ", "").replace("　", "").strip()
+
+            # b_nameと重複しないかチェック
+            if normalize_name(new_a_name) == normalize_name(b_name):
+                print(
+                    f"Warning: new_a_nameがb_nameと重複: "
+                    f"'{new_a_name}' == '{b_name}'"
+                )
+                # 2番目に多い話者を使用
+                if len(most) > 1:
+                    new_a_name = most[1][0]
+                    print(f"Debug: 2番目の話者を使用: '{new_a_name}'")
+
+            a_name = new_a_name
+            latest_msgs_a = speaker_msgs(txt1, a_name)
+            print(
+                f"Debug: 再推定後のa_name: '{a_name}', " f"発話数: {len(latest_msgs_a)}"
+            )
+
+            # 再度分析
+            if latest_msgs_a:
+                analyze1 = analyze_with_openai(
+                    latest_msgs_a, a_name or "一人目", user_name or "ユーザー"
+                )
+                # 再推定が必要だったということは、最初のa_nameが間違っていた
+                # 古いa_nameで保存されたレコードを更新する
+                if user_name and saved_to_db:
+                    # 直近2件のレコードを取得
+                    try:
+                        latest_two = (
+                            AnalysisResult.select()
+                            .where(AnalysisResult.user_id == user_name)
+                            .order_by(AnalysisResult.created_at.desc())
+                            .limit(2)
+                        )
+
+                        # 1件目（index 0）が1人目のレコード
+                        if latest_two.count() >= 1:
+                            first_record = list(latest_two)[0]
+                            # レコードを更新
+                            first_record.speaker_name = a_name or "一人目"
+                            first_record.character = analyze1.get("character", "")
+                            first_record.tone = analyze1.get("tone", "")
+                            first_record.mannerism = analyze1.get("mannerism", "")
+                            first_record.relation = analyze1.get("relation", "")
+                            first_record.summary = analyze1.get("summary", "")
+                            first_record.save()
+                            print(
+                                f"Debug: 1人目のレコード"
+                                f"（id={first_record.id}）を更新: "
+                                f"{first_record.speaker_name}"
+                            )
+                    except Exception as e:
+                        print(f"Debug: レコード更新エラー: {e}")
+                elif user_name and not saved_to_db:
+                    # まだ保存していない場合は通常保存
+                    save_analysis_result(user_name, a_name or "一人目", analyze1)
+        else:
+            print("Debug: 再推定でも候補が見つかりませんでした")
+
+    # 2人め発話主の自動再推定（直近10発話が空なら多頻度話者でリトライ）
     if b_name and not latest_msgs_b:
         # 一度も抽出できなかった場合のみ再推定
         print(
@@ -1093,10 +1245,29 @@ def analyze():
 
         print(f"Debug: フィルタ後の候補: {filtered[:20]}")
 
-        most = Counter(filtered).most_common(1)
+        # 最頻出話者を取得
+        most = Counter(filtered).most_common(2)
         if most:
             new_b_name = most[0][0]
             print(f"Debug: 最頻出話者: '{new_b_name}' " f"(出現回数: {most[0][1]})")
+
+            # normalize関数を定義
+            def normalize_name(name):
+                if not name:
+                    return ""
+                return name.replace(" ", "").replace("　", "").strip()
+
+            # a_nameと重複しないかチェック
+            if normalize_name(new_b_name) == normalize_name(a_name):
+                print(
+                    f"Warning: new_b_nameがa_nameと重複: "
+                    f"'{new_b_name}' == '{a_name}'"
+                )
+                # 2番目に多い話者を使用
+                if len(most) > 1:
+                    new_b_name = most[1][0]
+                    print(f"Debug: 2番目の話者を使用: '{new_b_name}'")
+
             b_name = new_b_name
             latest_msgs_b = speaker_msgs(txt2, b_name)
             print(
@@ -1108,8 +1279,38 @@ def analyze():
                 analyze2 = analyze_with_openai(
                     latest_msgs_b, b_name or "二人目", user_name or "ユーザー"
                 )
-                # データベースに再保存
-                if user_name:
+                # 再推定が必要だったということは、最初のb_nameが間違っていた
+                # 古いb_nameで保存されたレコードを更新する
+                if user_name and saved_to_db:
+                    # 直近2件のレコードを取得
+                    try:
+                        latest_two = (
+                            AnalysisResult.select()
+                            .where(AnalysisResult.user_id == user_name)
+                            .order_by(AnalysisResult.created_at.desc())
+                            .limit(2)
+                        )
+
+                        # 2件目（index 1）が2人目のレコード
+                        if latest_two.count() >= 2:
+                            second_record = list(latest_two)[1]
+                            # レコードを更新
+                            second_record.speaker_name = b_name or "二人目"
+                            second_record.character = analyze2.get("character", "")
+                            second_record.tone = analyze2.get("tone", "")
+                            second_record.mannerism = analyze2.get("mannerism", "")
+                            second_record.relation = analyze2.get("relation", "")
+                            second_record.summary = analyze2.get("summary", "")
+                            second_record.save()
+                            print(
+                                f"Debug: 2人目のレコード"
+                                f"（id={second_record.id}）を更新: "
+                                f"{second_record.speaker_name}"
+                            )
+                    except Exception as e:
+                        print(f"Debug: レコード更新エラー: {e}")
+                elif user_name and not saved_to_db:
+                    # まだ保存していない場合は通常保存
                     save_analysis_result(user_name, b_name or "二人目", analyze2)
         else:
             print("Debug: 再推定でも候補が見つかりませんでした")
