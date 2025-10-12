@@ -65,6 +65,22 @@ class AnalysisResult(Model):
         table_name = "analysis_results"
 
 
+# Beフレキャラクター保存用モデル
+class Befriend(Model):
+    id = AutoField()
+    name = CharField(max_length=50)  # フレンド名
+    user_id = CharField(max_length=50)  # ユーザーネーム
+    character = CharField(max_length=2000)  # 融合した性格
+    tone = CharField(max_length=2000)  # 併せ持つ口調
+    mannerism = CharField(max_length=2000)  # 併せ持つ口癖
+    relation = CharField(max_length=2000)  # 併せ持つ関係性
+    created_at = DateTimeField(default=datetime.now)
+
+    class Meta:
+        database = db
+        table_name = "befriend"
+
+
 def save_analysis_result(user_name, speaker_name, analysis_data):
     """分析結果をデータベースに保存"""
     try:
@@ -84,30 +100,92 @@ def save_analysis_result(user_name, speaker_name, analysis_data):
         return False
 
 
-def create_betheone_character(analyze1, analyze2, user_name):
-    """2人の分析結果からBeフレキャラクターを生成"""
+def save_befriend(user_name, betheone_data):
+    """Beフレキャラクターをデータベースに保存"""
     try:
-        # 性格の組み合わせ（中間を取る）
-        char1 = analyze1.get("character", "")
-        char2 = analyze2.get("character", "")
-        combined_character = f"{char1}と{char2}の性格を組み合わせた、バランスの取れた個性豊かなキャラクター"
+        # 既存のBeフレデータがあれば削除（ユーザーごとに1つのみ）
+        Befriend.delete().where(Befriend.user_id == session["user_id"] ).execute()
 
-        # 口調は両方を保持
-        tone1 = analyze1.get("tone", "")
-        tone2 = analyze2.get("tone", "")
-        combined_tone = f"{tone1}と{tone2}の口調を併せ持つ、多様な表現力のある話し方"
-
-        # 口癖も両方を保持
-        mannerism1 = analyze1.get("mannerism", "")
-        mannerism2 = analyze2.get("mannerism", "")
-        combined_mannerism = (
-            f"{mannerism1}と{mannerism2}の口癖を織り交ぜた、個性的な話し方"
+        # 新しいBeフレデータを保存
+        Befriend.create(
+            name=user_name,
+            user_id=session["user_id"] if "user_id" in session else "",
+            character=betheone_data.get("character", ""),
+            tone=betheone_data.get("tone", ""),
+            mannerism=betheone_data.get("mannerism", ""),
+            relation=betheone_data.get("relation", ""),
         )
+        print(f"Debug: Beフレキャラクターを保存しました - user_id: {user_name}")
+        return True
+    except Exception as e:
+        print(f"Beフレキャラクター保存エラー: {e}")
+        return False
 
-        # 関係性の間を取る
-        relation1 = analyze1.get("relation", "")
-        relation2 = analyze2.get("relation", "")
-        combined_relation = f"{relation1}と{relation2}の関係性を理解し、{user_name}さんとの適切な距離感を保てる存在"
+
+def create_betheone_character(analyze1, analyze2, user_name):
+    """2人の分析結果からBeフレキャラクターを生成
+
+    character: 2人の特徴を融合させた新しい性格を生成
+    tone, mannerism, relation: 2人の特徴を併せ持つ状態にする
+    """
+    try:
+        # 性格：2人の特徴を融合させて新しいキャラクターを生成
+        char1 = analyze1.get("character", "").strip()
+        char2 = analyze2.get("character", "").strip()
+
+        if char1 and char2:
+            # 2人の性格を融合した新しい性格として表現
+            combined_character = (
+                f"{char1}の要素と{char2}の要素が融合した、両者の良さを兼ね備えた個性"
+            )
+        elif char1:
+            combined_character = char1
+        elif char2:
+            combined_character = char2
+        else:
+            combined_character = "親しみやすく、バランスの取れた性格"
+
+        # 口調：2人の口調を併せ持つ（切り替えられる状態）
+        tone1 = analyze1.get("tone", "").strip()
+        tone2 = analyze2.get("tone", "").strip()
+
+        if tone1 and tone2:
+            # 両方の口調を持っていることを明示
+            combined_tone = f"【1人目の口調】{tone1} 【2人目の口調】{tone2} ※状況に応じて両方の口調を使い分けます"
+        elif tone1:
+            combined_tone = tone1
+        elif tone2:
+            combined_tone = tone2
+        else:
+            combined_tone = "親しみやすい口調"
+
+        # 口癖：2人の口癖を併せ持つ（両方使える状態）
+        mannerism1 = analyze1.get("mannerism", "").strip()
+        mannerism2 = analyze2.get("mannerism", "").strip()
+
+        if mannerism1 and mannerism2:
+            # 両方の口癖を持っていることを明示
+            combined_mannerism = f"【1人目の口癖】{mannerism1} 【2人目の口癖】{mannerism2} ※両方の口癖を自然に織り交ぜて使います"
+        elif mannerism1:
+            combined_mannerism = mannerism1
+        elif mannerism2:
+            combined_mannerism = mannerism2
+        else:
+            combined_mannerism = "特徴的な口癖を持つ"
+
+        # 関係性：2人との関係性を併せ持つ
+        relation1 = analyze1.get("relation", "").strip()
+        relation2 = analyze2.get("relation", "").strip()
+
+        if relation1 and relation2:
+            # 両方の関係性を理解していることを明示
+            combined_relation = f"【1人目との関係性】{relation1} 【2人目との関係性】{relation2} ※{user_name}さんとは両方の関係性の良い部分を持った関係を築きます"
+        elif relation1:
+            combined_relation = f"{user_name}さんとは{relation1}"
+        elif relation2:
+            combined_relation = f"{user_name}さんとは{relation2}"
+        else:
+            combined_relation = f"{user_name}さんとは親しい友人関係"
 
         return {
             "character": combined_character,
@@ -203,6 +281,14 @@ def signup():
     if "user_id" in session:
         return redirect(url_for("dashboard"))
     return render_template("signup.html")
+
+
+@app.route("/logout")
+def logout():
+    """ログアウト処理"""
+    session.clear()  # セッションをすべてクリア
+    flash("ログアウトしました", "success")
+    return redirect(url_for("login"))
 
 
 @app.route("/dashboard")
@@ -1371,18 +1457,169 @@ def clear_chat_data():
     return redirect(url_for("dashboard"))
 
 
+@app.route("/create_befriend", methods=["GET", "POST"])
+def create_befriend():
+    """分析結果から Beフレキャラクターを作成して保存"""
+    # ログインチェック
+    if "user_id" not in session:
+        flash("ログインが必要です", "error")
+        return redirect(url_for("login"))
+
+    user_name = session.get("user_name", "")
+
+    try:
+        # 最新の分析結果2件を取得
+        latest_analysis1 = (
+            AnalysisResult.select()
+            .where(AnalysisResult.user_id == session["user_id"])
+            .order_by(AnalysisResult.created_at.desc())
+            .limit(1)
+            .first()
+        )
+
+        latest_analysis2 = (
+            AnalysisResult.select()
+            .where(AnalysisResult.user_id == session["user_id"])
+            .order_by(AnalysisResult.created_at.desc())
+            .offset(1)
+            .limit(1)
+            .first()
+        )
+
+        if not latest_analysis1 or not latest_analysis2:
+            flash(
+                "分析結果が見つかりません。まず2つのトークファイルを分析してください。",
+                "error",
+            )
+            return redirect(url_for("dashboard"))
+
+        # 分析結果を辞書形式に変換
+        analyze1 = {
+            "character": latest_analysis1.character,
+            "tone": latest_analysis1.tone,
+            "mannerism": latest_analysis1.mannerism,
+            "relation": latest_analysis1.relation,
+            "summary": latest_analysis1.summary,
+            "error": latest_analysis1.error_message,
+        }
+
+        analyze2 = {
+            "character": latest_analysis2.character,
+            "tone": latest_analysis2.tone,
+            "mannerism": latest_analysis2.mannerism,
+            "relation": latest_analysis2.relation,
+            "summary": latest_analysis2.summary,
+            "error": latest_analysis2.error_message,
+        }
+
+        # Beフレキャラクターを生成
+        betheone_data = create_betheone_character(analyze1, analyze2, user_name)
+
+        # Befriend テーブルに保存
+        if save_befriend(user_name, betheone_data):
+            flash("Beフレキャラクターを作成しました！", "success")
+        else:
+            flash("Beフレキャラクターの保存に失敗しました。", "error")
+
+        return redirect(url_for("betheone_character"))
+
+    except Exception as e:
+        print(f"Beフレ作成エラー: {e}")
+        flash("Beフレキャラクターの作成に失敗しました。", "error")
+        return redirect(url_for("dashboard"))
+
+
 @app.route("/betheone_character")
 def betheone_character():
     """Beフレキャラクター生成画面"""
+    # ログインチェック
+    if "user_id" not in session:
+        flash("ログインが必要です", "error")
+        return redirect(url_for("login"))
+
     # セッションから分析結果を取得
-    user_name = session.get("user_name", "ユーザー")
+
+    user_name = User.select().where(User.id == session.get("user_id", ""))[0].username
     print(f"Debug: user_name = {user_name}")
 
-    # 最新の分析結果をデータベースから取得
     try:
-        # デバッグ: データベース内の全レコードを確認
-        all_records = AnalysisResult.select().where(AnalysisResult.user_id == user_name)
-        print(f"Debug: データベース内のレコード数 = {all_records.count()}")
+        # まず Befriend テーブルから保存されたBeフレデータを取得
+        befriend_data = (
+            Befriend.select()
+            .where(Befriend.user_id == session["user_id"])
+            .order_by(Befriend.created_at.desc())
+            .first()
+        )
+
+        if befriend_data:
+            # Befriend テーブルにデータがある場合はそれを使用
+            print(f"Debug: Befriendテーブルからデータを取得 - user_id: {session["user_id"]}")
+
+            # 元の分析結果も取得（表示用）
+            latest_analysis1 = (
+                AnalysisResult.select()
+                .where(AnalysisResult.user_id == session["user_id"])
+                .order_by(AnalysisResult.created_at.desc())
+                .limit(1)
+                .first()
+            )
+
+            latest_analysis2 = (
+                AnalysisResult.select()
+                .where(AnalysisResult.user_id == session["user_id"])
+                .order_by(AnalysisResult.created_at.desc())
+                .offset(1)
+                .limit(1)
+                .first()
+            )
+
+            betheone_data = {
+                "character": befriend_data.character,
+                "tone": befriend_data.tone,
+                "mannerism": befriend_data.mannerism,
+                "relation": befriend_data.relation,
+                "original_analysis1": (
+                    {
+                        "character": (
+                            latest_analysis1.character if latest_analysis1 else ""
+                        ),
+                        "tone": latest_analysis1.tone if latest_analysis1 else "",
+                        "mannerism": (
+                            latest_analysis1.mannerism if latest_analysis1 else ""
+                        ),
+                        "relation": (
+                            latest_analysis1.relation if latest_analysis1 else ""
+                        ),
+                    }
+                    if latest_analysis1
+                    else {}
+                ),
+                "original_analysis2": (
+                    {
+                        "character": (
+                            latest_analysis2.character if latest_analysis2 else ""
+                        ),
+                        "tone": latest_analysis2.tone if latest_analysis2 else "",
+                        "mannerism": (
+                            latest_analysis2.mannerism if latest_analysis2 else ""
+                        ),
+                        "relation": (
+                            latest_analysis2.relation if latest_analysis2 else ""
+                        ),
+                    }
+                    if latest_analysis2
+                    else {}
+                ),
+            }
+
+            return render_template(
+                "dashboard/betheone_character.html",
+                betheone_data=betheone_data,
+                user_name=user_name,
+            )
+
+        # Befriend テーブルにデータがない場合は、AnalysisResult から生成
+        print(f"Debug: Befriendテーブルにデータなし、AnalysisResultから取得")
 
         latest_analysis1 = (
             AnalysisResult.select()
@@ -1400,9 +1637,6 @@ def betheone_character():
             .limit(1)
             .first()
         )
-
-        print(f"Debug: latest_analysis1 = {latest_analysis1}")
-        print(f"Debug: latest_analysis2 = {latest_analysis2}")
 
         if latest_analysis1 and latest_analysis2:
             # 分析結果を辞書形式に変換
@@ -1424,7 +1658,7 @@ def betheone_character():
                 "error": latest_analysis2.error_message,
             }
 
-            # Beフレキャラクターを生成
+            # Beフレキャラクターを生成（保存はしない）
             betheone_data = create_betheone_character(analyze1, analyze2, user_name)
 
             return render_template(
@@ -1597,4 +1831,4 @@ def delete_all_data():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=8080)
